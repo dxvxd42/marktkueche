@@ -556,11 +556,15 @@ ${wunschText}`;
     } catch (e) { st.textContent = '⚠ ' + e.message; }
   }
 
+  // Ohne API-Schlüssel immer über die Claude-App (geht mit jedem Claude-Konto); mit Schlüssel wählbar
   function zeigeKiWeg() {
-    const app = LS.get('kiWeg', 'api') === 'app';
+    const key = !!LS.get('apiKey', '');
+    const app = !key || LS.get('kiWeg', 'api') === 'app';
     $('#ki-app').hidden = !app;
     $('#ki-api').hidden = app;
     $('#ki-weg').checked = app;
+    $('#ki-weg-zeile').hidden = !key;   // Schalter nur, wenn es eine Wahl gibt
+    $('.foto-zeile').hidden = !key;     // Prospekt-Foto braucht den API-Schlüssel
   }
 
   // Prospekt-Foto → Angebote (Claude Haiku 5.5 liest das Bild)
@@ -944,10 +948,11 @@ ${wunschText}`;
     $('#key-speichern').addEventListener('click', () => {
       const v = $('#api-key').value.trim();
       if (v && !v.startsWith('•')) LS.set('apiKey', v);
+      zeigeKiWeg();
       LS.set('kiModell', $('#ki-modell').value);
       zeigeEinstellungen();
     });
-    $('#key-loeschen').addEventListener('click', () => { localStorage.removeItem('mk.apiKey'); zeigeEinstellungen(); });
+    $('#key-loeschen').addEventListener('click', () => { localStorage.removeItem('mk.apiKey'); zeigeEinstellungen(); zeigeKiWeg(); });
     $('#detail').addEventListener('click', e => { if (e.target.id === 'detail') e.target.close(); });
   }
 

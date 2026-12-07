@@ -119,7 +119,7 @@
         <p id="ki-status" class="leise" role="status"></p>
       </div>
       <div id="ki-app" hidden>
-        <p class="leise">Über deine Claude-App (eigenes Abo, kein API-Guthaben nötig): Auftrag an Claude geben, Antwort kopieren und hier einfügen.</p>
+        <p class="leise">Mit deinem Claude-Konto (auch kostenlos): Auftrag an Claude geben, Antwort kopieren und hier einfügen – auf Android geht auch „Teilen → Marktküche“.</p>
         <div class="knoepfe-reihe">
           <button id="app-oeffnen" type="button" class="knopf">✦ In Claude öffnen</button>
           <button id="app-teilen" type="button" class="knopf zweit">Teilen …</button>
@@ -148,8 +148,8 @@
     </div>
     <div class="kasten">
       <h2>KI (Claude)</h2>
-      <label class="schalter"><input id="ki-weg" type="checkbox"> KI-Koch über meine Claude-App (Abo statt API)</label>
-      <p class="leise">Für „Rezept erfinden“ (ohne den Schalter oben) und „Prospekt-Foto“. Der Schlüssel bleibt nur auf diesem Gerät und geht direkt an api.anthropic.com.</p>
+      <label class="schalter" id="ki-weg-zeile"><input id="ki-weg" type="checkbox"> KI-Koch über die Claude-App statt API</label>
+      <p class="leise">Optional – ohne Schlüssel läuft der KI-Koch über die Claude-App. Mit API-Schlüssel erfindet die App Rezepte selbst und kann Prospekt-Fotos lesen. Der Schlüssel bleibt nur auf diesem Gerät und geht direkt an api.anthropic.com.</p>
       <label class="block">API-Schlüssel <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
       <label class="block">Modell für Rezepte
         <select id="ki-modell">

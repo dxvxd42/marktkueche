@@ -12,7 +12,7 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - Testserver im Heimnetz: `cd web && python3 -m http.server 8765 --bind 192.168.178.177` (ufw muss Port freigeben).
 
 ## Offen / nächste Schritte
-1. Nutzer will die App Freundin und Kollegen geben. Vorschlag wartet auf OK: ohne API-Schlüssel automatisch Claude-App-Weg im KI-Koch (statt Schalter), „Prospekt-Foto“ ohne Schlüssel ausblenden.
+1. ✓ (07.12.) KI-Koch ohne API-Schlüssel automatisch über Claude-App, Schalter + „Prospekt-Foto“ nur mit Schlüssel sichtbar. App kann an Freundin/Kollegen geteilt werden (Link).
 2. Ergebnis 2. Actions-Lauf (Aldi Nord) prüfen.
 3. Handytest iPhone/Android (Installieren, Teilen-Ziel Android, Zurück-Taste, Wochenplan).
 4. Haiku-Test sobald Guthaben da ist; dann Secret im Repo setzen.
