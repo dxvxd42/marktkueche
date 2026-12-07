@@ -11,6 +11,7 @@ Standard-Ziel: web/angebote.json
 """
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -38,13 +39,15 @@ def lade_gerendert(url):
     browser = shutil.which("chromium") or shutil.which("google-chrome-stable") or shutil.which("chrome")
     if not browser:
         raise RuntimeError("kein Chromium gefunden")
-    out = subprocess.run(
-        [browser, "--headless=new", "--disable-gpu", "--no-first-run",
-         "--virtual-time-budget=15000", f"--user-agent={UA}", "--dump-dom", url],
-        capture_output=True, timeout=120, text=True,
-    )
+    cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run",
+           "--virtual-time-budget=15000", f"--user-agent={UA}", "--dump-dom", url]
+    # GitHub-Server (Ubuntu 24.04) verbieten die Chromium-Sandbox → Absturz (-6). Nur dort ohne Sandbox:
+    # Wegwerf-Server, lädt nur die Händlerseite. Lokal bleibt die Sandbox an.
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        cmd.insert(1, "--no-sandbox")
+    out = subprocess.run(cmd, capture_output=True, timeout=120, text=True)
     if out.returncode != 0 or len(out.stdout) < 1000:
-        raise RuntimeError(f"Chromium-Fehler ({out.returncode})")
+        raise RuntimeError(f"Chromium-Fehler ({out.returncode}): {out.stderr.strip()[-150:]}")
     return out.stdout
 
 
