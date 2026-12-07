@@ -9,7 +9,12 @@
 <title>Marktküche</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Marktküche">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -110,6 +115,11 @@
 
   <!-- ============ EINSTELLUNGEN -->
   <section id="tab-einst" class="tab" aria-label="Einstellungen" hidden>
+    <div class="kasten" id="installieren" hidden>
+      <h2>📲 Als App aufs Handy</h2>
+      <button id="install-knopf" type="button" class="knopf" hidden>App installieren</button>
+      <p id="install-ios" class="leise" hidden>Im Safari unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.</p>
+    </div>
     <div class="kasten">
       <h2>Meine Märkte</h2>
       <div id="markt-auswahl" class="raster"></div>

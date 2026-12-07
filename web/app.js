@@ -275,7 +275,7 @@
       r.ki ? h('button', { type: 'button', class: 'knopf zweit', onclick: () => {
         S.kiRezepte = S.kiRezepte.filter(x => x.id !== r.id); LS.set('kiRezepte', S.kiRezepte); dlg.close(); zeigeRezepte();
       } }, 'KI-Rezept löschen') : null].filter(Boolean));
-    dlg.showModal();
+    if (!dlg.open) { dlg.showModal(); history.pushState({ dlg: 1, tab: TAB }, ''); }
   }
 
   async function teileEinkauf(r, einkauf) {
@@ -641,7 +641,9 @@ ${wunschText}`;
     if (!d) { $('#stand').textContent = 'Keine Angebotsdaten – nur eigene Einträge.'; return; }
     const t = new Date(d.stand);
     const alt = (Date.now() - t.getTime()) / 864e5;
-    $('#stand').textContent = `${ANGEBOTE.filter(a => a.keys.length).length} passende Angebote · ${d.region?.ort || ''} · Stand ${t.toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}${alt > 3 ? ' ⚠ veraltet' : ''}`;
+    const wann = t.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    $('#stand').textContent = `${ANGEBOTE.filter(a => a.keys.length).length} Angebote · ${d.region?.ort || ''} · ${wann}${alt > 3 ? ' ⚠ veraltet' : ''}`;
+    $('#stand').title = 'Stand ' + t.toLocaleString('de-DE');
   }
 
   function setzeErnaehrung() {
@@ -669,16 +671,47 @@ ${wunschText}`;
 
   function alles() { aufbereiten(); zeigeLaden(); zeigeStand(); zeigeRezepte(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
 
+  // ---------------------------------------------------------- Reiter & Verlauf
+  let TAB = 'rezepte';
+  function zeigeTab(name, verlauf) {
+    if (!document.getElementById('tab-' + name)) name = 'rezepte';
+    if (verlauf && name !== TAB) {
+      const st = { tab: name };
+      if (TAB === 'rezepte') history.pushState(st, ''); else history.replaceState(st, '');
+      if (name === 'rezepte') history.replaceState(null, '');
+    }
+    const neu = name !== TAB;
+    TAB = name;
+    for (const x of document.querySelectorAll('.leiste [data-tab]')) x.classList.toggle('aktiv', x.dataset.tab === name);
+    for (const s of document.querySelectorAll('.tab')) s.hidden = s.id !== 'tab-' + name;
+    if (neu) window.scrollTo(0, 0);
+  }
+
+  // ---------------------------------------------------------- Installieren (nur in den Einstellungen sichtbar)
+  let installEreignis = null;
+  const istApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const istIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function zeigeInstallieren() {
+    const kasten = $('#installieren');
+    const ios = istIOS() && !istApp();
+    $('#install-knopf').hidden = !installEreignis;
+    $('#install-ios').hidden = !ios;
+    kasten.hidden = istApp() || (!installEreignis && !ios);
+  }
+
   // ---------------------------------------------------------- Ereignisse
   function verdrahten() {
     for (const b of document.querySelectorAll('[data-ern]')) b.addEventListener('click', () => {
       S.ern = b.dataset.ern; LS.set('ern', S.ern); setzeErnaehrung(); zeigeRezepte(); zeigeAngebote();
     });
-    for (const b of document.querySelectorAll('.leiste [data-tab]')) b.addEventListener('click', () => {
-      for (const x of document.querySelectorAll('.leiste [data-tab]')) x.classList.toggle('aktiv', x === b);
-      for (const s of document.querySelectorAll('.tab')) s.hidden = s.id !== 'tab-' + b.dataset.tab;
-      window.scrollTo(0, 0);
+    for (const b of document.querySelectorAll('.leiste [data-tab]')) b.addEventListener('click', () => zeigeTab(b.dataset.tab, true));
+    // Zurück-Taste (Android) bzw. Wischgeste: erst Rezept schließen, dann zurück zu „Rezepte“, erst dann App verlassen
+    window.addEventListener('popstate', e => {
+      const dlg = $('#detail');
+      if (dlg.open) { dlg.close(); return; }
+      zeigeTab(e.state?.tab || 'rezepte', false);
     });
+    $('#detail').addEventListener('close', () => { if (history.state?.dlg) history.back(); });
     const kats = ['Frühstück', 'Hauptgericht', 'Suppe', 'Salat & Bowl'];
     const kc = $('#kat-chips');
     for (const k of kats) kc.append(h('button', { type: 'button', class: 'chip', onclick: e => {
@@ -730,6 +763,15 @@ ${wunschText}`;
     if (['vegan', 'veggie', 'fleisch'].includes(qp.get('ern'))) S.ern = qp.get('ern');
     if (qp.get('fokus')) S.fokus = qp.get('fokus').split(',').filter(id => FOKUS.some(f => f.id === id));
     setzeErnaehrung(); verdrahten(); zeigeFokus(); zeigeKiWeg();
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEreignis = e; zeigeInstallieren(); });
+    window.addEventListener('appinstalled', () => { installEreignis = null; zeigeInstallieren(); });
+    $('#install-knopf').addEventListener('click', async () => {
+      if (!installEreignis) return;
+      installEreignis.prompt();
+      await installEreignis.userChoice.catch(() => {});
+      installEreignis = null; zeigeInstallieren();
+    });
+    zeigeInstallieren();
     try {
       const res = await fetch('angebote.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(res.status);
@@ -737,7 +779,35 @@ ${wunschText}`;
     } catch { S.daten = null; }
     speichereEigene(); // räumt Abgelaufenes auf und zeichnet
     zeigeStand(); zeigeEinstellungen();
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    S.geladen = Date.now();
+
+    // Geteilte Antwort aus der Claude-App (Android: „Teilen → Marktküche“) oder Kurzbefehl ?tab=
+    const geteilt = [qp.get('antwort'), qp.get('titel'), qp.get('link')].filter(Boolean).join('\n');
+    if (geteilt) {
+      LS.set('kiWeg', 'app'); zeigeKiWeg(); zeigeTab('ki', false);
+      $('#app-antwort').value = geteilt.slice(0, 20000);
+      antwortEinlesen();
+    } else if (qp.get('tab')) zeigeTab(qp.get('tab'), false);
+    if ([...qp.keys()].some(k => ['antwort', 'titel', 'link', 'tab'].includes(k))) history.replaceState(null, '', location.pathname);
+
+    // Nach längerer Pause (App im Hintergrund) Angebote neu laden
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || Date.now() - S.geladen < 6 * 3600e3) return;
+      try {
+        const res = await fetch('angebote.json', { cache: 'no-cache' });
+        if (res.ok) { S.daten = await res.json(); S.geladen = Date.now(); alles(); }
+      } catch { /* offline – alte Daten bleiben */ }
+    });
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      const hatteSW = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      // Neue App-Version: einmal neu laden, aber nicht mitten im geöffneten Rezept
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hatteSW) return;
+        if ($('#detail').open) $('#detail').addEventListener('close', () => location.reload(), { once: true });
+        else location.reload();
+      });
+    }
   }
   start();
 })();

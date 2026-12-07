@@ -4,5 +4,5 @@
   <rect x="104" y="232" width="304" height="26" rx="13" fill="#ffffff"/>
   <path d="M256 214c-6-52 24-92 78-104-4 54-34 92-78 104z" fill="#9fd4b2"/>
   <path d="M248 214c-40-20-56-56-44-96 38 14 54 50 44 96z" fill="#cdebd7"/>
-  <circle cx="365" cy="168" r="30" fill="#d9822b"/>
+  <circle cx="365" cy="168" r="30" fill="#ff922b"/>
 </svg>

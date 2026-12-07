@@ -20,6 +20,13 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - Nicht als „fehlt“ zählen: Vorrat (Gewürze, Öl …), `GRUND` (Zwiebel, Knoblauch, Kräuter, Zitrone, Chili, Ingwer) und Kleinstmengen (EL/TL/Prise …) ab der 4. Zutat.
 - Design: frische Palette (Blattgrün/Limette/Tomate/Zitrone), Kontraste ≥ 4,5 gemessen; Kartenfarbe oben je Kategorie.
 
+## Handy (iPhone + Android, PWA)
+- Icons: `icon.svg` (rund) → icon-192/512; `icon-maskable.svg` (randlos) → icon-maskable-512 (Android) + apple-touch-icon.png 180 (iPhone). Mit `rsvg-convert` neu erzeugen.
+- Zurück-Taste: Rezept-Dialog und Reiter legen Verlaufseinträge an (`zeigeTab`, popstate) – Zurück schließt erst den Dialog, dann → Rezepte, dann App verlassen.
+- Android-Teilen-Ziel (`share_target`, GET `?antwort=`): Claude-Antwort direkt an die App teilen → wird eingelesen. Kurzbefehle `?tab=angebote|ki`.
+- Installieren-Hinweis nur in den Einstellungen (Nutzer will Übersichtlichkeit, keine Banner).
+- Installierbarkeit prüfen: Server auf 127.0.0.1, CDP `Page.getInstallabilityErrors` (muss leer sein).
+
 ## Regeln
 - Bot-Schutz (403) wird NICHT umgangen; keine aus Apps/Websites extrahierten Schlüssel oder Zertifikate (Marktguru, Rewe-mTLS, Lidl-Plus-Imitation ausgeschlossen).
 - kaufDA: crawl-delay ≥ 2 s, ehrlicher User-Agent, nur Lebensmittelhändler (Liste `MARKTNAMEN`).

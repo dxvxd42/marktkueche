@@ -1,6 +1,6 @@
 /* Marktküche – Service Worker: App offline, Angebote frisch (Netz zuerst, 4 s Zeitlimit). */
-const CACHE = 'marktkueche-v8';
-const APP = ['./', 'index.html', 'style.css', 'app.js', 'zutaten.js', 'rezepte.js', 'rezepte-fleisch.js', 'naehrwerte.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'marktkueche-v9';
+const APP = ['./', 'index.html', 'style.css', 'app.js', 'zutaten.js', 'rezepte.js', 'rezepte-fleisch.js', 'naehrwerte.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
@@ -22,6 +22,10 @@ self.addEventListener('fetch', e => {
         return (await c.match(e.request)) || new Response('{"angebote":[]}', { headers: { 'content-type': 'application/json' } });
       }
     })());
+    return;
+  }
+  if (e.request.mode === 'navigate') {
+    e.respondWith(caches.match('index.html').then(r => r || fetch(e.request)));
     return;
   }
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
