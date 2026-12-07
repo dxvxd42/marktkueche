@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  const { Z, zuordnen, AUCH } = window.MKZutaten;
+  const { Z, zuordnen, AUCH, norm } = window.MKZutaten;
   const REZEPTE = window.MKRezepte;
   const NW = window.MKNaehrwerte || {};
   function naehrwerte(r) {
@@ -334,25 +334,36 @@
     },
   };
 
-  async function kiRezept() {
-    const knopf = $('#ki-los'), st = $('#ki-status');
-    knopf.disabled = true; st.textContent = 'Claude denkt sich ein Rezept aus … (ca. 20–40 Sekunden)';
-    try {
-      const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
-      const passend = Object.entries(PRO_ZUTAT)
-        .filter(([k]) => !Z[k]?.vorrat && (fleisch || !Z[k]?.v || (!vegan && Z[k].v === 1)))
-        .map(([k, l]) => `- ${k} (${Z[k].name}): ${l.slice(0, 3).map(a => `${a.markt} ${(a.marke ? a.marke + ' ' : '') + a.name}${a.preis != null ? ' ' + euro(a.preis) : ''}`).join('; ')}`)
-        .join('\n');
-      if (!passend) throw new Error('Keine passenden Angebote geladen.');
-      const vorhandene = REZEPTE.concat(S.kiRezepte).map(r => r.name).join(', ');
-      const wunsch = $('#ki-wunsch').value.trim().slice(0, 200);
-      const fokusText = S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ');
-      const art = vegan ? 'VEGANES (keine tierischen Produkte, auch kein Honig)' : fleisch ? 'Rezept mit magerem Fleisch oder Fisch als Eiweißquelle (keine Wurst, keine Fertigprodukte); ein' : 'vegetarisches (kein Fleisch, kein Fisch)';
-      const prompt = `Erfinde ein ${art} Rezept für 2 Portionen.${fokusText ? '\nBesonders wichtig sind dem Nutzer: ' + fokusText + '.' : ''}
+  // Gemeinsame Bausteine für „Rezept erfinden“ (API) und „In Claude erstellen“ (Abo)
+  function kiAuftrag(app) {
+    const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
+    const passend = Object.entries(PRO_ZUTAT)
+      .filter(([k]) => !Z[k]?.vorrat && (fleisch || !Z[k]?.v || (!vegan && Z[k].v === 1)))
+      .map(([k, l]) => `- ${k} (${Z[k].name}): ${(app ? l.slice(0, 1).map(a => `${a.markt}${a.preis != null ? ' ' + euro(a.preis) : ''}`) : l.slice(0, 3).map(a => `${a.markt} ${(a.marke ? a.marke + ' ' : '') + a.name}${a.preis != null ? ' ' + euro(a.preis) : ''}`)).join('; ')}`)
+      .join('\n');
+    if (!passend) throw new Error('Keine passenden Angebote geladen.');
+    const wunsch = $('#ki-wunsch').value.trim().slice(0, 200);
+    const fokusText = S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ');
+    const art = vegan ? 'VEGANES (keine tierischen Produkte, auch kein Honig)' : fleisch ? 'Rezept mit magerem Fleisch oder Fisch als Eiweißquelle (keine Wurst, keine Fertigprodukte); ein' : 'vegetarisches (kein Fleisch, kein Fisch)';
+    const kopf = `Erfinde ein ${art} Rezept für 2 Portionen.${fokusText ? '\nBesonders wichtig sind mir: ' + fokusText + '.' : ''}
 Ziel: gesund (viel Gemüse, Hülsenfrüchte, Vollkorn, wenig Zucker und Fett, ausreichend Eiweiß) und richtig lecker – keine langweilige Diätküche.
-Nutze möglichst viele der folgenden aktuellen Supermarkt-Angebote als Hauptzutaten (Schlüssel vor der Klammer):
+Nutze möglichst viele der folgenden aktuellen Supermarkt-Angebote aus Lüneburg als Hauptzutaten (Schlüssel vor der Klammer):
 ${passend}
-
+`;
+    const wunschText = wunsch ? (app ? 'Meine Wünsche: ' + wunsch : 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' + JSON.stringify(wunsch)) : '';
+    if (app) {
+      const vorrat = Object.keys(Z).filter(k => Z[k].vorrat).join(', ');
+      return `${kopf}
+Schreib das Rezept zuerst gut lesbar (Zutaten mit Mengen, 3–6 Arbeitsschritte mit konkreten Gewürzen, Nährwerte pro Portion geschätzt, ein kurzer Tipp).
+Gib danach für meine Rezept-App GENAU EINEN Codeblock \`\`\`json mit diesem Aufbau aus:
+{"name":"…","kat":"Frühstück|Hauptgericht|Suppe|Salat & Bowl","zeit":30,"kcal":500,"eiweiss":30,"fett":15,"ballaststoffe":10,
+"zutaten":[{"zutat":"<Schlüssel aus der Angebotsliste oder freier Name>","menge":"200 g"}],"vorrat":["<aus: ${vorrat}>"],
+"schritte":["…"],"tipp":"…"}
+Die ersten drei Zutaten sind die Hauptzutaten. Zahlen ohne Einheit (zeit in Minuten, Nährwerte pro Portion).
+${wunschText}`.trim();
+    }
+    const vorhandene = REZEPTE.concat(S.kiRezepte).map(r => r.name).join(', ');
+    return `${kopf}
 Regeln:
 - "zutaten": nur Schlüssel aus der erlaubten Liste, mit Menge für 2 Portionen; die ersten drei sind die Hauptzutaten.
 - "vorrat": Grundzutaten wie Öl, Salz, Gewürze, Brühe.
@@ -360,34 +371,108 @@ Regeln:
 - kcal, eiweiss, fett, ballaststoffe: ehrliche Schätzung pro Portion in Gramm bzw. kcal.
 - "tipp": ein kurzer Tipp (Variante, Vorratshaltung oder Meal-Prep).
 - Nicht wiederholen: ${vorhandene}
-${wunsch ? 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' + JSON.stringify(wunsch) : ''}`;
+${wunschText}`;
+  }
+
+  const zahl = x => { const n = parseInt(x, 10); return Number.isFinite(n) && n >= 0 && n < 10000 ? n : 0; };
+
+  // Rezept-Objekt (aus API oder eingefügtem JSON) prüfen, speichern und anzeigen
+  function kiSpeichern(r, st) {
+    const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
+    const z = [], frei = [];
+    for (const x of Array.isArray(r.zutaten) ? r.zutaten : []) {
+      const name = String(x?.zutat ?? '').trim(), menge = String(x?.menge ?? '').slice(0, 60);
+      if (!name) continue;
+      // freie Namen übers Wörterbuch zuordnen – aber nicht Zitronengras → Zitrone, Tomatenmark → Tomate usw.
+      const abgeleitet = /gras|mark|staerke|saft|pulver|mehl|paste|sirup|essig|abrieb|schale|aroma|extrakt|gewuerz/.test(norm(name));
+      const key = Z[name] ? name : abgeleitet ? null : zuordnen(name)[0];
+      if (key && !Z[key].vorrat) z.push([key, menge]); else frei.push(name.slice(0, 40) + (menge ? ' (' + menge + ')' : ''));
+    }
+    if (!z.length) throw new Error('Keine Zutaten erkannt.');
+    const kat = ['Frühstück', 'Hauptgericht', 'Suppe', 'Salat & Bowl'].includes(r.kat) ? r.kat : 'Hauptgericht';
+    const tipp = [r.tipp ? String(r.tipp).slice(0, 300) : '', frei.length ? 'Außerdem: ' + frei.join(', ') : ''].filter(Boolean).join(' – ');
+    const rezept = {
+      id: 'ki-' + Date.now(), ki: true, art: vegan ? 'vegan' : fleisch ? 'fleisch' : 'veggie',
+      name: String(r.name || 'Rezept aus Claude').slice(0, 100), kat, zeit: zahl(r.zeit), kcal: zahl(r.kcal), eiweiss: zahl(r.eiweiss),
+      f: zahl(r.fett), b: zahl(r.ballaststoffe), z,
+      v: (Array.isArray(r.vorrat) ? r.vorrat : []).filter(k => Z[k]?.vorrat),
+      s: (Array.isArray(r.schritte) ? r.schritte : []).map(t => String(t).slice(0, 600)).slice(0, 12), tipp,
+    };
+    // Sicherheitsnetz: Art aus den tatsächlichen Zutaten ableiten
+    if (rezept.z.some(([k]) => Z[k].v === 2)) { rezept.art = 'fleisch'; rezept.fisch = rezept.z.every(([k]) => Z[k].v !== 2 || Z[k].fisch); }
+    else if (rezept.z.some(([k]) => Z[k].v === 1)) rezept.art = 'veggie';
+    else rezept.art = 'vegan';
+    naehrwerte(rezept);
+    S.kiRezepte.unshift(rezept);
+    LS.set('kiRezepte', S.kiRezepte.slice(0, 50));
+    st.textContent = 'Fertig – gespeichert unter „Meine KI-Rezepte“.';
+    const b = bewerten(rezept);
+    $('#ki-ergebnis').replaceChildren(h('button', { type: 'button', class: 'karte', onclick: () => oeffneRezept(b) },
+      h('h3', null, rezept.name), etiketten(rezept), h('div', { class: 'treffer' }, `${b.treffer}/${rezept.z.length} Zutaten im Angebot – antippen für das Rezept`)));
+    oeffneRezept(b);
+    zeigeRezepte();
+  }
+
+  async function kiRezept() {
+    const knopf = $('#ki-los'), st = $('#ki-status');
+    knopf.disabled = true; st.textContent = 'Claude denkt sich ein Rezept aus … (ca. 20–40 Sekunden)';
+    try {
       const r = await claude({
         model: LS.get('kiModell', 'claude-opus-5-5'),
         max_tokens: 16000,
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: REZEPT_SCHEMA } },
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: 'user', content: kiAuftrag(false) }],
       });
-      const rezept = {
-        id: 'ki-' + Date.now(), ki: true, art: vegan ? 'vegan' : fleisch ? 'fleisch' : 'veggie',
-        name: String(r.name).slice(0, 100), kat: r.kat, zeit: r.zeit, kcal: r.kcal, eiweiss: r.eiweiss, f: r.fett, b: r.ballaststoffe,
-        z: r.zutaten.filter(x => Z[x.zutat]).map(x => [x.zutat, String(x.menge).slice(0, 60)]),
-        v: r.vorrat.filter(k => Z[k]), s: r.schritte.map(t => String(t).slice(0, 600)), tipp: r.tipp ? String(r.tipp).slice(0, 300) : '',
-      };
-      // Sicherheitsnetz: Art aus den tatsächlichen Zutaten ableiten
-      if (rezept.z.some(([k]) => Z[k].v === 2)) { rezept.art = 'fleisch'; rezept.fisch = rezept.z.every(([k]) => Z[k].v !== 2 || Z[k].fisch); }
-      else if (rezept.z.some(([k]) => Z[k].v === 1)) rezept.art = 'veggie';
-      naehrwerte(rezept);
-      S.kiRezepte.unshift(rezept);
-      LS.set('kiRezepte', S.kiRezepte.slice(0, 50));
-      st.textContent = 'Fertig – gespeichert unter „Meine KI-Rezepte“.';
-      const b = bewerten(rezept);
-      $('#ki-ergebnis').replaceChildren(h('button', { type: 'button', class: 'karte', onclick: () => oeffneRezept(b) },
-        h('h3', null, rezept.name), etiketten(rezept), h('div', { class: 'treffer' }, `${b.treffer}/${rezept.z.length} Zutaten im Angebot – antippen für das Rezept`)));
-      oeffneRezept(b);
-      zeigeRezepte();
+      kiSpeichern(r, st);
     } catch (e) {
       st.textContent = '⚠ ' + e.message;
     } finally { knopf.disabled = false; }
+  }
+
+  // Über das eigene Claude-Abo: Auftrag an die Claude-App geben, Antwort zurück einfügen
+  async function anClaude(wie) {
+    const st = $('#app-status');
+    try {
+      const text = kiAuftrag(true);
+      if (wie === 'oeffnen') {
+        const url = 'https://claude.ai/new?q=' + encodeURIComponent(text);
+        if (url.length <= 8000) {
+          window.open(url, '_blank', 'noopener');
+          st.textContent = 'Claude geöffnet. Antwort kopieren und unten einfügen.';
+        } else {          // zu lang für eine Adresse: kopieren und leeren Chat öffnen
+          await navigator.clipboard.writeText(text);
+          window.open('https://claude.ai/new', '_blank', 'noopener');
+          st.textContent = 'Auftrag kopiert (zu lang für einen Link) – in Claude einfügen, Antwort danach unten einfügen.';
+        }
+      } else if (wie === 'teilen' && navigator.share) {
+        await navigator.share({ title: 'Rezept-Auftrag', text });
+        st.textContent = 'Geteilt. Antwort von Claude kopieren und unten einfügen.';
+      } else {
+        await navigator.clipboard.writeText(text);
+        st.textContent = 'Auftrag kopiert – in Claude einfügen, Antwort danach unten einfügen.';
+      }
+    } catch (e) {
+      if (e?.name !== 'AbortError') st.textContent = '⚠ ' + e.message;
+    }
+  }
+
+  function antwortEinlesen() {
+    const st = $('#app-status');
+    try {
+      const roh = $('#app-antwort').value;
+      const block = roh.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? roh.slice(roh.indexOf('{'), roh.lastIndexOf('}') + 1);
+      let r;
+      try { r = JSON.parse(block); } catch { throw new Error('Kein Rezept-Codeblock gefunden – bitte die ganze Antwort von Claude einfügen.'); }
+      kiSpeichern(r, st);
+      $('#app-antwort').value = '';
+    } catch (e) { st.textContent = '⚠ ' + e.message; }
+  }
+
+  function zeigeKiWeg() {
+    const app = LS.get('kiWeg', 'api') === 'app';
+    $('#ki-app').hidden = !app;
+    $('#ki-api').hidden = app;
+    $('#ki-weg').checked = app;
   }
 
   // Prospekt-Foto → Angebote (Claude Haiku 5.5 liest das Bild)
@@ -536,6 +621,11 @@ ${wunsch ? 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' 
     });
     $('#foto').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) fotoAuslesen(f); e.target.value = ''; });
     $('#ki-los').addEventListener('click', kiRezept);
+    $('#app-oeffnen').addEventListener('click', () => anClaude('oeffnen'));
+    $('#app-teilen').addEventListener('click', () => anClaude(navigator.share ? 'teilen' : 'kopieren'));
+    $('#app-kopieren').addEventListener('click', () => anClaude('kopieren'));
+    $('#app-einlesen').addEventListener('click', antwortEinlesen);
+    $('#ki-weg').addEventListener('change', e => { LS.set('kiWeg', e.target.checked ? 'app' : 'api'); zeigeKiWeg(); });
     $('#key-speichern').addEventListener('click', () => {
       const v = $('#api-key').value.trim();
       if (v && !v.startsWith('•')) LS.set('apiKey', v);
@@ -552,7 +642,7 @@ ${wunsch ? 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' 
     const qp = new URLSearchParams(location.search);
     if (['vegan', 'veggie', 'fleisch'].includes(qp.get('ern'))) S.ern = qp.get('ern');
     if (qp.get('fokus')) S.fokus = qp.get('fokus').split(',').filter(id => FOKUS.some(f => f.id === id));
-    setzeErnaehrung(); verdrahten(); zeigeFokus();
+    setzeErnaehrung(); verdrahten(); zeigeFokus(); zeigeKiWeg();
     try {
       const res = await fetch('angebote.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(res.status);

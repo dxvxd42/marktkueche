@@ -48,7 +48,7 @@ button, input, select { font: inherit; color: inherit; }
 
 main { max-width: 900px; margin: 0 auto; padding: 12px 14px; }
 .filterleiste { display: grid; gap: 8px; margin-bottom: 8px; }
-input[type="search"], input:not([type]), input[type="password"], input[type="date"], select {
+input[type="search"], input:not([type]), input[type="password"], input[type="date"], select, textarea {
   width: 100%; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 10px; background: var(--karte);
 }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
@@ -149,3 +149,6 @@ dialog::backdrop { background: rgba(20, 25, 22, .5); }
 .naehr .hervor { outline: 2px solid var(--gruen); }
 .zutaten small i { font-style: normal; color: var(--orange); }
 .knoepfe { display: flex; align-items: center; gap: 4px; flex: none; }
+textarea { font: inherit; resize: vertical; color: inherit; }
+.knoepfe-reihe { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.schalter { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 8px; }

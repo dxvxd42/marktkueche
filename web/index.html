@@ -82,12 +82,27 @@
   <section id="tab-ki" class="tab" aria-label="KI-Koch" hidden>
     <div class="kasten">
       <h2>Neues Rezept aus den Angeboten</h2>
-      <p class="leise">Claude erfindet ein gesundes Rezept aus den aktuellen Angeboten deiner Märkte. Braucht einen API-Schlüssel (Einstellungen), kostet je Rezept ein paar Cent.</p>
+      <p class="leise">Claude erfindet ein gesundes Rezept aus den aktuellen Angeboten deiner Märkte.</p>
       <label class="block">Wünsche (optional)
         <input id="ki-wunsch" maxlength="200" placeholder="z. B. schnell, scharf, für die Mittagspause, ohne Pilze">
       </label>
-      <button id="ki-los" type="button" class="knopf">✦ Rezept erfinden</button>
-      <p id="ki-status" class="leise" role="status"></p>
+      <div id="ki-api">
+        <button id="ki-los" type="button" class="knopf">✦ Rezept erfinden</button>
+        <p id="ki-status" class="leise" role="status"></p>
+      </div>
+      <div id="ki-app" hidden>
+        <p class="leise">Über deine Claude-App (eigenes Abo, kein API-Guthaben nötig): Auftrag an Claude geben, Antwort kopieren und hier einfügen.</p>
+        <div class="knoepfe-reihe">
+          <button id="app-oeffnen" type="button" class="knopf">✦ In Claude öffnen</button>
+          <button id="app-teilen" type="button" class="knopf zweit">Teilen …</button>
+          <button id="app-kopieren" type="button" class="knopf zweit">Kopieren</button>
+        </div>
+        <label class="block">Antwort von Claude
+          <textarea id="app-antwort" rows="5" placeholder="Die ganze Antwort von Claude hier einfügen (mit dem json-Block am Ende)"></textarea>
+        </label>
+        <button id="app-einlesen" type="button" class="knopf">Rezept übernehmen</button>
+        <p id="app-status" class="leise" role="status"></p>
+      </div>
     </div>
     <div id="ki-ergebnis"></div>
   </section>
@@ -100,7 +115,8 @@
     </div>
     <div class="kasten">
       <h2>KI (Claude)</h2>
-      <p class="leise">Für „Rezept erfinden“ und „Prospekt-Foto“. Der Schlüssel bleibt nur auf diesem Gerät und geht direkt an api.anthropic.com.</p>
+      <label class="schalter"><input id="ki-weg" type="checkbox"> KI-Koch über meine Claude-App (Abo statt API)</label>
+      <p class="leise">Für „Rezept erfinden“ (ohne den Schalter oben) und „Prospekt-Foto“. Der Schlüssel bleibt nur auf diesem Gerät und geht direkt an api.anthropic.com.</p>
       <label class="block">API-Schlüssel <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
       <label class="block">Modell für Rezepte
         <select id="ki-modell">

@@ -12,6 +12,7 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - `web/` – die App ohne Build-Schritt: `index.html`, `app.js`, `zutaten.js` (Wörterbuch Angebot→Zutat), `rezepte.js` (vegan/vegetarisch),
   `rezepte-fleisch.js`, `naehrwerte.js` ([Fett, Ballaststoffe]; KH wird errechnet), `sw.js`, `manifest.webmanifest`.
 - KI im Browser: „Rezept erfinden“ (Standard Opus 5.5, wählbar) und „Prospekt-Foto“ (Haiku 5.5) direkt an api.anthropic.com mit dem Schlüssel des Nutzers (localStorage).
+- KI-Koch über Claude-App (Schalter in Einstellungen, `mk.kiWeg`=app, Standard aus): Auftrag per claude.ai/new?q= (≤ 8000 Zeichen, sonst Zwischenablage), Teilen oder Kopieren; Antwort mit json-Block wird eingefügt und über `kiSpeichern` geprüft (freie Zutatennamen per `zuordnen`, abgeleitete wie Zitronengras/Tomatenmark nicht).
 
 ## Regeln
 - Bot-Schutz (403) wird NICHT umgangen; keine aus Apps/Websites extrahierten Schlüssel oder Zertifikate (Marktguru, Rewe-mTLS, Lidl-Plus-Imitation ausgeschlossen).
