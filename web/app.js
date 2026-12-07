@@ -8,7 +8,7 @@
   const NW = window.MKNaehrwerte || {};
   function naehrwerte(r) {
     if (r.f == null && NW[r.id]) [r.f, r.b] = NW[r.id];
-    if (r.kh == null && r.kcal && r.f != null) r.kh = Math.max(0, Math.round((r.kcal - 4 * (r.eiweiss || 0) - 9 * r.f - 2 * (r.b || 0)) / 4));
+    if (r.kh == null && r.kcal && r.f != null && r.eiweiss != null) r.kh = Math.max(0, Math.round((r.kcal - 4 * (r.eiweiss || 0) - 9 * r.f - 2 * (r.b || 0)) / 4));
     return r;
   }
   REZEPTE.forEach(naehrwerte);
@@ -148,7 +148,7 @@
     return h('div', { class: 'meta' },
       h('span', { class: 'etikett ' + r.art }, r.art === 'vegan' ? 'vegan' : r.art === 'veggie' ? 'vegetarisch' : r.fisch ? 'mit Fisch' : 'mit Fleisch'),
       r.ki ? h('span', { class: 'etikett ki' }, '✦ KI') : null,
-      h('span', { class: 'etikett' + (S.fokus.includes('schnell') ? ' hervor' : '') }, '⏱ ' + r.zeit + ' Min.'),
+      r.zeit != null ? h('span', { class: 'etikett' + (S.fokus.includes('schnell') ? ' hervor' : '') }, '⏱ ' + r.zeit + ' Min.') : null,
       r.kcal ? h('span', { class: 'etikett' + (S.fokus.includes('kcal') ? ' hervor' : '') }, 'ca. ' + r.kcal + ' kcal') : null,
       r.eiweiss ? h('span', { class: 'etikett' + (S.fokus.includes('eiweiss') ? ' hervor' : '') }, r.eiweiss + ' g Eiweiß') : null,
       r.b != null && S.fokus.includes('ballast') ? h('span', { class: 'etikett hervor' }, r.b + ' g Ballaststoffe') : null,
@@ -231,10 +231,21 @@
     const text = `Einkauf für „${r.name}“:\n` + zeilen.join('\n');
     try {
       if (navigator.share) await navigator.share({ title: 'Einkaufsliste', text });
-      else { await navigator.clipboard.writeText(text); alertLeise('Einkaufsliste kopiert.'); }
+      else { await kopieren(text); alertLeise('Einkaufsliste kopiert.'); }
     } catch { /* abgebrochen */ }
   }
   function alertLeise(t) { $('#rezept-info').textContent = t; }
+
+  // Kopieren – auch ohne https (dort fehlt navigator.clipboard)
+  function kopieren(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.className = 'unsichtbar';
+    document.body.append(t); t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok ? Promise.resolve() : Promise.reject(new Error('Kopieren nicht möglich – Seite bitte über https öffnen.'));
+  }
 
   // ---------------------------------------------------------- Darstellung: Angebote
   function angebotZeile(a) {
@@ -374,34 +385,52 @@ Regeln:
 ${wunschText}`;
   }
 
-  const zahl = x => { const n = parseInt(x, 10); return Number.isFinite(n) && n >= 0 && n < 10000 ? n : 0; };
+  // Zahl aus der Antwort lesen („ca. 520“ → 520); Unlesbares bleibt null (= unbekannt), nicht 0
+  const zahl = x => { const m = String(x ?? '').match(/\d+/); const n = m ? parseInt(m[0], 10) : NaN; return Number.isFinite(n) && n < 10000 ? n : null; };
+  // Abgeleitete Zutaten (Zitronengras, Tomatenmark …): Endung eines Wortes, nicht irgendwo im Wort
+  const ABGELEITET = /(gras|mark|staerke|saft|pulver|mehl|paste|sirup|essig|abrieb|schale|aroma|extrakt|gewuerz|gewuerze)$/;
+  const PFLANZLICH = /vegan|pflanzlich|soja|hafer|kokos|mandel|cashew|nuss|sesam|tahin|reisdrink|erbsenprotein|tofu/;
+  const TIER_FLEISCH = /fisch|huhn|huehner|haehnchen|pute|rind|schwein|speck|schinken|anchovi|sardelle|garnele|gelatine|thunfisch|lachs|fleisch|hack/;
+  const TIER_SONST = /honig|\beier?\b|sahne|kaese|butter|milch|joghurt|quark|parmesan|ghee|schmand|creme fraiche/;
 
   // Rezept-Objekt (aus API oder eingefügtem JSON) prüfen, speichern und anzeigen
   function kiSpeichern(r, st) {
-    const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
-    const z = [], frei = [];
+    if (!r || typeof r !== 'object') throw new Error('Kein gültiges Rezept gefunden.');
+    const z = [], frei = [], vorrat = new Set();
+    let tierFleisch = false, tierSonst = false;
     for (const x of Array.isArray(r.zutaten) ? r.zutaten : []) {
       const name = String(x?.zutat ?? '').trim(), menge = String(x?.menge ?? '').slice(0, 60);
       if (!name) continue;
+      const n = norm(name);
+      let key = Z[name] ? name : null;
       // freie Namen übers Wörterbuch zuordnen – aber nicht Zitronengras → Zitrone, Tomatenmark → Tomate usw.
-      const abgeleitet = /gras|mark|staerke|saft|pulver|mehl|paste|sirup|essig|abrieb|schale|aroma|extrakt|gewuerz/.test(norm(name));
-      const key = Z[name] ? name : abgeleitet ? null : zuordnen(name)[0];
-      if (key && !Z[key].vorrat) z.push([key, menge]); else frei.push(name.slice(0, 40) + (menge ? ' (' + menge + ')' : ''));
+      if (!key && !n.split(/[^a-z]+/).some(w => ABGELEITET.test(w))) key = zuordnen(name)[0] || null;
+      // „vegane Butter“, „Hafermilch“ nicht als tierische Zutat zählen
+      if (key && Z[key].v && PFLANZLICH.test(n)) key = null;
+      if (key && Z[key].vorrat) { vorrat.add(key); continue; }
+      if (key) { z.push([key, menge]); continue; }
+      frei.push(name.slice(0, 40) + (menge ? ' (' + menge + ')' : ''));
+      if (!PFLANZLICH.test(n)) {             // Art auch aus nicht zugeordneten Zutaten ableiten (Fischsauce, Honig …)
+        if (TIER_FLEISCH.test(n)) tierFleisch = true;
+        else if (TIER_SONST.test(n)) tierSonst = true;
+      }
     }
+    for (const k of Array.isArray(r.vorrat) ? r.vorrat : []) if (Z[k]?.vorrat) vorrat.add(k);
     if (!z.length) throw new Error('Keine Zutaten erkannt.');
     const kat = ['Frühstück', 'Hauptgericht', 'Suppe', 'Salat & Bowl'].includes(r.kat) ? r.kat : 'Hauptgericht';
     const tipp = [r.tipp ? String(r.tipp).slice(0, 300) : '', frei.length ? 'Außerdem: ' + frei.join(', ') : ''].filter(Boolean).join(' – ');
     const rezept = {
-      id: 'ki-' + Date.now(), ki: true, art: vegan ? 'vegan' : fleisch ? 'fleisch' : 'veggie',
+      id: 'ki-' + Date.now(), ki: true, art: 'vegan',
       name: String(r.name || 'Rezept aus Claude').slice(0, 100), kat, zeit: zahl(r.zeit), kcal: zahl(r.kcal), eiweiss: zahl(r.eiweiss),
       f: zahl(r.fett), b: zahl(r.ballaststoffe), z,
-      v: (Array.isArray(r.vorrat) ? r.vorrat : []).filter(k => Z[k]?.vorrat),
+      v: [...vorrat],
       s: (Array.isArray(r.schritte) ? r.schritte : []).map(t => String(t).slice(0, 600)).slice(0, 12), tipp,
     };
     // Sicherheitsnetz: Art aus den tatsächlichen Zutaten ableiten
-    if (rezept.z.some(([k]) => Z[k].v === 2)) { rezept.art = 'fleisch'; rezept.fisch = rezept.z.every(([k]) => Z[k].v !== 2 || Z[k].fisch); }
-    else if (rezept.z.some(([k]) => Z[k].v === 1)) rezept.art = 'veggie';
-    else rezept.art = 'vegan';
+    if (tierFleisch || rezept.z.some(([k]) => Z[k].v === 2)) {
+      rezept.art = 'fleisch';
+      rezept.fisch = !tierFleisch && rezept.z.every(([k]) => Z[k].v !== 2 || Z[k].fisch);
+    } else if (tierSonst || rezept.z.some(([k]) => Z[k].v === 1)) rezept.art = 'veggie';
     naehrwerte(rezept);
     S.kiRezepte.unshift(rezept);
     LS.set('kiRezepte', S.kiRezepte.slice(0, 50));
@@ -440,15 +469,16 @@ ${wunschText}`;
           window.open(url, '_blank', 'noopener');
           st.textContent = 'Claude geöffnet. Antwort kopieren und unten einfügen.';
         } else {          // zu lang für eine Adresse: kopieren und leeren Chat öffnen
-          await navigator.clipboard.writeText(text);
+          const kopie = kopieren(text);       // beides noch innerhalb des Antippens starten (sonst blockt der Browser)
           window.open('https://claude.ai/new', '_blank', 'noopener');
+          await kopie;
           st.textContent = 'Auftrag kopiert (zu lang für einen Link) – in Claude einfügen, Antwort danach unten einfügen.';
         }
       } else if (wie === 'teilen' && navigator.share) {
         await navigator.share({ title: 'Rezept-Auftrag', text });
         st.textContent = 'Geteilt. Antwort von Claude kopieren und unten einfügen.';
       } else {
-        await navigator.clipboard.writeText(text);
+        await kopieren(text);
         st.textContent = 'Auftrag kopiert – in Claude einfügen, Antwort danach unten einfügen.';
       }
     } catch (e) {
@@ -460,7 +490,7 @@ ${wunschText}`;
     const st = $('#app-status');
     try {
       const roh = $('#app-antwort').value;
-      const block = roh.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? roh.slice(roh.indexOf('{'), roh.lastIndexOf('}') + 1);
+      const block = roh.match(/```[a-z]*\s*([\s\S]*?)```/i)?.[1] ?? roh.slice(roh.indexOf('{'), roh.lastIndexOf('}') + 1);
       let r;
       try { r = JSON.parse(block); } catch { throw new Error('Kein Rezept-Codeblock gefunden – bitte die ganze Antwort von Claude einfügen.'); }
       kiSpeichern(r, st);

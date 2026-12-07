@@ -5,7 +5,7 @@
  * Zutaten mit vorrat:true werden nie als Angebot gesucht (Öl, Salz, Gewürze …).
  */
 (function () {
-  const NICHT_FERTIG = ['chips', 'crunchips', 'pueree', 'knoedel', 'pommes', 'noisettes', 'kroketten', 'herzogin', 'gratin', 'pizza', 'suppe', 'eintopf', 'sauce', 'sosse', 'ketchup', 'saft', 'drink', 'shot', 'eis', 'kuchen', 'torte', 'schokolade', 'riegel', 'likoer', 'tee', 'aroma', 'gummi', 'bonbon'];
+  const NICHT_FERTIG = ['chips', 'crunchips', 'pueree', 'kartoffelbrei', 'terrine', 'maggi', 'knoedel', 'pommes', 'noisettes', 'kroketten', 'herzogin', 'gratin', 'pizza', 'suppe', 'eintopf', 'sauce', 'sosse', 'ketchup', 'saft', 'drink', 'shot', ' eis ', 'speiseeis', 'eiscreme', 'kuchen', 'torte', 'schokolade', 'riegel', 'likoer', 'tee', 'aromen', 'aromastoff', 'mit aroma', 'gummi', 'bonbon'];
   const FLEISCH = ['schinken', 'speck', 'wurst', 'salami', 'haehnchen', 'huhn', 'pute', 'rind', 'schwein', 'lachs', 'thunfisch', 'garnele', 'fisch', 'ente', 'gans', 'wild', 'hack', 'kaninchen', 'leber', 'sardelle', 'chicken', 'nugget', 'doener', 'kabanos', 'aufschnitt', 'pastete', 'pate'];
   const S = NICHT_FERTIG.concat(FLEISCH);
   // Fleisch/Fisch: verarbeitete Produkte ausschließen
@@ -21,8 +21,8 @@
     fruehlingszwiebel: { name: 'Frühlingszwiebeln', such: ['fruehlingszwiebel', 'lauchzwiebel'], nicht: S },
     knoblauch:    { name: 'Knoblauch', such: ['knoblauch'], nicht: S.concat(['baguette', 'butter', 'dip']) },
     lauch:        { name: 'Lauch', such: ['lauch', 'porree'], nicht: S.concat(['zwiebel']) },
-    paprika:      { name: 'Paprika', such: ['paprika'], nicht: S.concat(['pulver', 'gewuerz', 'lorenz', 'naturals', 'flips', 'mark']) },
-    tomate:       { name: 'Tomaten', such: ['tomate', 'tomaten', 'romatomate', 'rispentomate', 'cherrytomate', 'datteltomate'], nicht: S.concat(['passiert', 'gehackt', 'dose', 'mark', 'getrocknet', 'pesto', 'mozzarella']) },
+    paprika:      { name: 'Paprika', such: ['paprika'], nicht: S.concat(['pulver', 'gewuerz', 'lorenz', 'naturals', 'flips', 'paprikamark', ' mark ']) },
+    tomate:       { name: 'Tomaten', such: ['tomate', 'tomaten', 'romatomate', 'rispentomate', 'cherrytomate', 'datteltomate'], nicht: S.concat(['passiert', 'gehackt', 'dose', 'tomatenmark', ' mark ', 'getrocknet', 'pesto', 'mozzarella']) },
     tomate_dose:  { name: 'Tomaten (Dose/passiert)', such: ['passierte tomate', 'gehackte tomate', 'tomaten stueck', 'polpa', 'passata', 'tomaten in stuecken'], nicht: ['ketchup', 'suppe'] },
     gurke:        { name: 'Gurke', such: ['gurke', 'salatgurke', 'minigurke'], nicht: ['cornichon', 'gewuerzgurke', 'essig'] },
     zucchini:     { name: 'Zucchini', such: ['zucchini'], nicht: S },
@@ -42,7 +42,7 @@
     mais:         { name: 'Mais', such: ['mais', 'sonnenmais', 'zuckermais'], nicht: S.concat(['waffel', 'flakes', 'mehl', 'staerke', 'popcorn', 'nachos', 'tortilla', 'doritos', 'keim']) },
     erbsen:       { name: 'Erbsen', such: ['erbsen', 'erbse'], nicht: S.concat(['kicher', 'protein', 'drink']) },
     gruene_bohnen:{ name: 'Grüne Bohnen', such: ['gruene bohnen', 'prinzessbohnen', 'brechbohnen', 'buschbohnen', 'stangenbohnen', 'keniabohnen'], nicht: S.concat(['speck']) },
-    suppengemuese:{ name: 'Suppengemüse', such: ['suppengemuese', 'suppengruen'], nicht: S },
+    suppengemuese:{ name: 'Suppengemüse', such: ['suppengemuese', 'suppengruen'], nicht: S.filter(w => w !== 'suppe') },
     ingwer:       { name: 'Ingwer', such: ['ingwer'], nicht: S.concat(['shot', 'kandiert', 'bier', 'ale']) },
     chili:        { name: 'Chili', such: ['chili', 'peperoni', 'jalapeno'], nicht: S.concat(['sauce', 'con carne', 'flocken', 'buldak', 'nachos']) },
     kraeuter:     { name: 'Frische Kräuter', such: ['petersilie', 'koriander', 'basilikum', 'schnittlauch', 'dill', 'minze', 'kraeutertopf'], nicht: S.concat(['getrocknet', 'tk ', 'butter', 'quark']) },
@@ -105,7 +105,7 @@
 
     // ---------- Milchprodukte & Eier (vegetarisch)
     joghurt:      { name: 'Naturjoghurt / Skyr', v: 1, such: ['naturjoghurt', 'joghurt natur', 'griechischer joghurt', 'skyr', 'joghurt 3', 'joghurt 1'], nicht: ['drink', 'frucht', 'ecke', 'almighurt', 'froop', 'vegan', 'soja', 'hafer'] },
-    quark:        { name: 'Magerquark', v: 1, such: ['magerquark', 'speisequark', 'quark'], nicht: ['cremig', 'kraeuter', 'dessert', 'frucht', 'vegan', 'sahne', 'creme'] },
+    quark:        { name: 'Magerquark', v: 1, such: ['magerquark', 'speisequark', 'quark'], nicht: ['cremig', 'kraeuter', 'dessert', 'frucht', 'vegan', 'sahne', 'creme', 'cream', 'sour', 'fruehlings'] },
     huettenkaese: { name: 'Hüttenkäse', v: 1, such: ['huettenkaese', 'koerniger frischkaese', 'cottage'], nicht: [] },
     feta:         { name: 'Feta / Hirtenkäse', v: 1, such: ['feta', 'hirtenkaese', 'schafskaese', 'salakis'], nicht: ['vegan'] },
     mozzarella:   { name: 'Mozzarella', v: 1, such: ['mozzarella', 'burrata'], nicht: ['pizza', 'sticks', 'vegan'] },
@@ -115,10 +115,10 @@
     halloumi:     { name: 'Halloumi / Grillkäse', v: 1, such: ['halloumi', 'grillkaese', 'hirtenkaese zum grillen'], nicht: ['vegan'] },
     ei:           { name: 'Eier', v: 1, such: ['eier', 'fruehstueckseier', 'freiland eier', 'bodenhaltung'], nicht: ['nudel', 'likoer', 'salat', 'schoko', 'kinder', 'spaetzle', 'ueberraschung', 'osterei'] },
     milch:        { name: 'Milch', v: 1, such: ['vollmilch', 'frische milch', 'h milch', 'fettarme milch', 'weidemilch'], nicht: ['schoko', 'drink', 'kaffee', 'schokolade', 'reis', 'mischgetraenk', 'nussbeisser', 'edel', 'nuss', 'riegel', 'praline', 'kakao', 'suesswaren', 'knabber'] },
-    butter:       { name: 'Butter', v: 1, such: ['butter', 'kaergarden', 'kerrygold butter'], nicht: ['erdnuss', 'croissant', 'keks', 'gemuese', 'kuchen', 'schmalz', 'bohnen', 'milch', 'karamell', 'truffle', 'brezel', 'streichzart', 'knoblauch', 'buttergemuese', 'butternut', 'gebaeck', 'spritz', 'kekse', 'buttermilch'] },
+    butter:       { name: 'Butter', v: 1, such: ['butter', 'kaergarden', 'kerrygold butter'], nicht: ['erdnuss', 'rama', 'kraeuterbutter', 'knoblauchbutter', 'streichzart', 'croissant', 'keks', 'gemuese', 'kuchen', 'schmalz', 'bohnen', 'milch', 'karamell', 'truffle', 'brezel', 'streichzart', 'knoblauch', 'buttergemuese', 'butternut', 'gebaeck', 'spritz', 'kekse', 'buttermilch'] },
 
     // ---------- Fleisch & Fisch (v: 2) – nur frisch/TK-natur, keine Wurst oder Fertigware
-    haehnchen:    { name: 'Hähnchenbrust / -filet', v: 2, such: ['haehnchenbrust', 'haehnchenfilet', 'haehnchen brustfilet', 'haehnchen innenfilet', 'haehnchengeschnetzeltes', 'haehnchen geschnetzeltes', 'haehnchen minutenschnitzel', 'haehnchenschnitzel', 'huehnerbrust', 'maishaehnchen'], nicht: FERTIG_FL },
+    haehnchen:    { name: 'Hähnchenbrust / -filet', v: 2, such: ['haehnchenbrust', 'haehnchenfilet', 'haehncheninnenfilet', 'haehnchen brustfilet', 'haehnchen innenfilet', 'haehnchengeschnetzeltes', 'haehnchen geschnetzeltes', 'haehnchen minutenschnitzel', 'haehnchenschnitzel', 'huehnerbrust', 'maishaehnchen'], nicht: FERTIG_FL },
     haehnchenkeule:{ name: 'Hähnchenschenkel / -keulen', v: 2, such: ['haehnchenschenkel', 'haehnchenkeule', 'haehnchenunterschenkel', 'haehnchen keule', 'ganzes haehnchen', 'brathaehnchen'], nicht: FERTIG_FL },
     pute:         { name: 'Putenbrust / -geschnetzeltes', v: 2, such: ['putenbrust', 'putenfilet', 'putengeschnetzeltes', 'puten geschnetzeltes', 'putenschnitzel', 'puten minutenschnitzel', 'putenoberkeule', 'putenrollbraten'], nicht: FERTIG_FL },
     rinderhack:   { name: 'Rinderhackfleisch', v: 2, such: ['rinderhack', 'hackfleisch vom rind', 'rinder hackfleisch', 'hackfleisch rind'], nicht: FERTIG_FL.concat(['gemischt']) },
@@ -165,15 +165,23 @@
     const k = norm(kategorie || '');
     if (kategorie && KAT_AUS.some(w => k.includes(w))) return [];
     const tierKat = !!kategorie && KAT_TIER.some(w => k.includes(w));
-    const n = norm(angebotName) + k;
-    const treffer = [];
-    for (const [key, z] of Object.entries(Z)) {
-      if (!z.such.length) continue;
-      if (tierKat && z.v !== 2) continue; // Fleisch-Kategorie → nur Fleisch-/Fischzutaten
-      if (!z.such.some(w => n.includes(w))) continue;
-      if (z.nicht.some(w => n.includes(w))) continue;
-      treffer.push(key);
-    }
+    // Zuerst nur der Produktname; die Kategorie (nur ihr letzter Teil) hilft nur, wenn der Name nichts ergibt.
+    // Sonst macht z. B. „Gemüse › Zwiebeln › Lauch › Porree“ aus „Porree“ eine Zwiebel.
+    const name = norm(angebotName);
+    const letzte = norm(String(kategorie || '').split('›').pop());
+    const suche = (n, nichtIn) => {
+      const t = [];
+      for (const [key, z] of Object.entries(Z)) {
+        if (!z.such.length) continue;
+        if (tierKat && z.v !== 2) continue; // Fleisch-Kategorie → nur Fleisch-/Fischzutaten
+        if (!z.such.some(w => n.includes(w))) continue;
+        if (z.nicht.some(w => nichtIn.includes(w))) continue;
+        t.push(key);
+      }
+      return t;
+    };
+    let treffer = suche(name, name);
+    if (!treffer.length && letzte.trim()) treffer = suche(letzte, name + letzte);
     // Spezifischere Treffer verdrängen allgemeinere
     const weg = { rinderhack: 'hack', vollkornnudeln: 'nudeln', rote_linsen: 'linsen', rucola: 'salat', tomate_dose: 'tomate', suesskartoffel: 'kartoffel', fruehlingszwiebel: 'zwiebel' };
     for (const [spez, allg] of Object.entries(weg)) {

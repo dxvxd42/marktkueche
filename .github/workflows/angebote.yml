@@ -31,7 +31,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu
-          pip install --quiet "anthropic>=1,<2"
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet "anthropic>=1,<2"
 
       # Bereits gelesene Prospektseiten merken, damit sie nicht erneut Geld kosten
       - name: Prospekt-Zwischenspeicher laden
@@ -46,7 +47,7 @@ jobs:
       - name: Angebote holen
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 holen/angebote_holen.py
+        run: .venv/bin/python holen/angebote_holen.py
 
       - name: Seite zusammenstellen
         run: |
