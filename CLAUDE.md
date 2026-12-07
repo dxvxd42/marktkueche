@@ -14,6 +14,12 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - KI im Browser: „Rezept erfinden“ (Standard Opus 5.5, wählbar) und „Prospekt-Foto“ (Haiku 5.5) direkt an api.anthropic.com mit dem Schlüssel des Nutzers (localStorage).
 - KI-Koch über Claude-App (Schalter in Einstellungen, `mk.kiWeg`=app, Standard aus): Auftrag per claude.ai/new?q= (≤ 8000 Zeichen, sonst Zwischenablage), Teilen oder Kopieren; Antwort mit json-Block wird eingefügt und über `kiSpeichern` geprüft (freie Zutatennamen per `zuordnen`, abgeleitete wie Zitronengras/Tomatenmark nicht).
 
+## Rezeptliste
+- „Einkaufen bei“ (`S.laden`, localStorage `mk.laden`): Angebote nur eines Markts zählen.
+- Sortierung: erst Anzahl fehlender Zutaten, dann Gesamtwert (Fokus + Angebotsquote). Gezeigt werden alle Komplett-Rezepte, bei < 12 Stufen mit 1, 2 … fehlenden; Rest über „weitere zeigen“.
+- Nicht als „fehlt“ zählen: Vorrat (Gewürze, Öl …), `GRUND` (Zwiebel, Knoblauch, Kräuter, Zitrone, Chili, Ingwer) und Kleinstmengen (EL/TL/Prise …) ab der 4. Zutat.
+- Design: frische Palette (Blattgrün/Limette/Tomate/Zitrone), Kontraste ≥ 4,5 gemessen; Kartenfarbe oben je Kategorie.
+
 ## Regeln
 - Bot-Schutz (403) wird NICHT umgangen; keine aus Apps/Websites extrahierten Schlüssel oder Zertifikate (Marktguru, Rewe-mTLS, Lidl-Plus-Imitation ausgeschlossen).
 - kaufDA: crawl-delay ≥ 2 s, ehrlicher User-Agent, nur Lebensmittelhändler (Liste `MARKTNAMEN`).

@@ -37,6 +37,7 @@
     eigene: LS.get('eigene', []),
     kiRezepte: LS.get('kiRezepte', []).map(naehrwerte),
     fokus: LS.get('fokus', []), nurFleisch: false,
+    laden: LS.get('laden', null), alleZeigen: false, // laden: ein Markt für die Rezepte (null = alle)
     kat: null, zeit: false, nurFav: false, nurKi: false, suche: '',
     ansicht: 'zutaten', aSuche: '',
     daten: null,
@@ -89,28 +90,43 @@
     for (const l of Object.values(PRO_ZUTAT)) l.sort((x, y) => (x.preis ?? 99) - (y.preis ?? 99));
   }
 
+  const imLaden = l => (S.laden ? l.filter(a => a.markt === S.laden) : l);
   function angeboteFuer(key) {
-    const l = PRO_ZUTAT[key] || [];
+    const l = imLaden(PRO_ZUTAT[key] || []);
     if (l.length) return { ang: l, ersatz: null };
-    for (const alt of AUCH[key] || []) if (PRO_ZUTAT[alt]?.length) return { ang: PRO_ZUTAT[alt], ersatz: alt };
+    for (const alt of AUCH[key] || []) {
+      const la = imLaden(PRO_ZUTAT[alt] || []);
+      if (la.length) return { ang: la, ersatz: alt };
+    }
     return { ang: [], ersatz: null };
   }
 
   // ---------------------------------------------------------- Rezepte bewerten
-  const GERING = new Set(['zwiebel', 'knoblauch', 'kraeuter', 'zitrone']); // günstige Grundzutaten zählen weniger
+  // Grundzutaten, die man meist im Haus hat: zählen weder als Angebot noch als „fehlt“ (Gewürze, Öl usw. stehen ohnehin im Vorrat)
+  const GRUND = new Set(['zwiebel', 'knoblauch', 'kraeuter', 'zitrone', 'chili', 'ingwer']);
+  // Kleinstmengen (Topping, Würze) einer Nebenzutat zählen ebenfalls nicht als „fehlt“
+  const KLEIN = /\b(el|tl|prise|prisen|etwas|spritzer|handvoll|zum (bestreuen|garnieren)|nach geschmack)\b/i;
   function bewerten(r) {
-    let punkte = 0, max = 0, treffer = 0;
+    let punkte = 0, max = 0, treffer = 0, noetig = 0;
+    const fehlt = [];
     const details = r.z.map(([key, menge], i) => {
-      const gew = (GERING.has(key) ? 0.5 : 1) * (i < 3 ? 2 : 1);
-      max += gew;
       const { ang, ersatz } = angeboteFuer(key);
-      if (ang.length) { punkte += ersatz ? gew * 0.6 : gew; treffer++; }
-      return { key, menge, ang, ersatz };
+      const grund = GRUND.has(key) || !!Z[key]?.vorrat || (i >= 3 && KLEIN.test(menge || ''));
+      if (!grund) {
+        const gew = i < 3 ? 2 : 1;      // die ersten drei sind die Hauptzutaten
+        max += gew; noetig++;
+        if (ang.length) { punkte += ersatz ? gew * 0.6 : gew; treffer++; } else fehlt.push(key);
+      }
+      return { key, menge, ang, ersatz, grund };
     });
-    return { r, punkte, quote: max ? punkte / max : 0, treffer, details };
+    return { r, punkte, quote: max ? punkte / max : 0, treffer, noetig, fehlt, details };
   }
 
+  let letzteFilter = '';
   function sichtbareRezepte() {
+    // Ändern sich die Filter, wird „weitere zeigen“ wieder eingeklappt
+    const sig = JSON.stringify([S.ern, S.laden, S.kat, S.zeit, S.nurFleisch, S.fokus]);
+    if (sig !== letzteFilter) { letzteFilter = sig; S.alleZeigen = false; }
     const alle = REZEPTE.concat(S.kiRezepte);
     const q = S.suche.trim().toLowerCase();
     return alle
@@ -123,7 +139,8 @@
       .filter(r => !q || r.name.toLowerCase().includes(q) || r.z.some(([k]) => (Z[k]?.name || k).toLowerCase().includes(q)))
       .map(bewerten)
       .map((b, _, alle) => { b.gesamt = gesamtwert(b, alle); return b; })
-      .sort((a, b) => b.gesamt - a.gesamt || b.punkte - a.punkte || a.r.zeit - b.r.zeit);
+      // Erst die Rezepte, für die alles im Angebot ist, dann mit 1, 2 … fehlenden Zutaten
+      .sort((a, b) => a.fehlt.length - b.fehlt.length || b.gesamt - a.gesamt || b.punkte - a.punkte || a.r.zeit - b.r.zeit);
   }
 
   // Gesamtwert: Angebots-Passung + gewählte Schwerpunkte (je 0..1, über die sichtbaren Rezepte normiert)
@@ -162,28 +179,64 @@
       z.map(([id, v, t]) => h('div', { class: S.fokus.includes(id) ? 'hervor' : null }, h('b', null, v ?? '–'), t)));
   }
 
+  const MIN_REZEPTE = 12;  // so viele sollen mindestens sichtbar sein – sonst kommen Rezepte mit fehlenden Zutaten dazu
+  const KAT_ICON = { 'Frühstück': '🥣', 'Hauptgericht': '🍲', 'Suppe': '🥕', 'Salat & Bowl': '🥗' };
+  const katKlasse = k => 'kat-' + norm(k || '').trim().replace(/[^a-z]+/g, '-');
+  const zName = k => Z[k]?.name || k;
+
   function zeigeRezepte() {
     const liste = sichtbareRezepte();
     const box = $('#rezept-liste');
     box.replaceChildren();
-    $('#rezept-info').textContent = liste.length
-      ? `${liste.length} Rezepte – sortiert nach ${S.fokus.length ? 'deinen Schwerpunkten und ' : ''}Zutaten im Angebot`
-      : '';
     if (!liste.length) {
+      $('#rezept-info').textContent = '';
       box.append(h('p', { class: 'leer' }, S.nurKi ? 'Noch keine KI-Rezepte. Im Reiter „KI-Koch“ kannst du eins erfinden lassen.' : 'Keine passenden Rezepte.'));
       return;
     }
-    for (const b of liste) {
-      const r = b.r;
-      const imAngebot = b.details.filter(d => d.ang.length).map(d => d.ersatz ? (Z[d.ersatz]?.name || d.ersatz) + ' (Ersatz)' : (Z[d.key]?.name || d.key));
-      box.append(h('button', { type: 'button', class: 'karte', onclick: () => oeffneRezept(b) },
-        h('div', { class: 'detail-kopf' }, h('h3', null, r.name), S.favs.has(r.id) ? h('span', { 'aria-label': 'Favorit' }, '♥') : null),
-        etiketten(r),
-        h('div', { class: 'passung' },
-          h('div', { class: 'balken', 'aria-hidden': 'true' }, breite(h('i'), b.quote)),
-          h('span', null, `${b.treffer}/${r.z.length} im Angebot`)),
-        imAngebot.length ? h('div', { class: 'treffer' }, h('b', null, 'Angebot: '), imAngebot.slice(0, 5).join(', ')) : null));
+    // Bei gezielter Suche/Favoriten alles zeigen, sonst: alles im Angebot + so viele Stufen mit Fehlenden, bis es genug sind
+    let zeigen = liste.length;
+    if (!S.alleZeigen && !S.suche.trim() && !S.nurFav && !S.nurKi) {
+      zeigen = liste.filter(b => !b.fehlt.length).length;
+      while (zeigen < Math.min(MIN_REZEPTE, liste.length)) {
+        const stufe = liste[zeigen].fehlt.length;
+        while (zeigen < liste.length && liste[zeigen].fehlt.length === stufe) zeigen++;
+      }
     }
+    const komplett = liste.filter(b => !b.fehlt.length).length;
+    const wo = S.laden ? ` bei ${S.laden}` : '';
+    $('#rezept-info').textContent = komplett
+      ? `${komplett} ${komplett === 1 ? 'Rezept' : 'Rezepte'} mit allen Zutaten im Angebot${wo}` + (zeigen > komplett ? ` · dazu ${zeigen - komplett} mit fehlenden Zutaten` : '')
+      : `Kein Rezept mit allen Zutaten im Angebot${wo} – hier die mit den wenigsten fehlenden`;
+    for (const b of liste.slice(0, zeigen)) box.append(rezeptKarte(b));
+    if (zeigen < liste.length) {
+      box.append(h('button', { type: 'button', class: 'knopf zweit mehr', onclick: () => { S.alleZeigen = true; zeigeRezepte(); } },
+        `${liste.length - zeigen} weitere Rezepte zeigen (mehr Zutaten fehlen)`));
+    }
+  }
+
+  function rezeptKarte(b) {
+    const r = b.r;
+    return h('button', { type: 'button', class: 'karte ' + katKlasse(r.kat), onclick: () => oeffneRezept(b) },
+      h('div', { class: 'detail-kopf' },
+        h('h3', null, r.name),
+        h('span', { class: 'kat-icon', 'aria-hidden': 'true' }, S.favs.has(r.id) ? '♥' : KAT_ICON[r.kat] || '🍽️')),
+      etiketten(r),
+      h('div', { class: 'passung' },
+        h('div', { class: 'balken', 'aria-hidden': 'true' }, breite(h('i'), b.quote)),
+        h('span', null, `${b.treffer}/${b.noetig} im Angebot`)),
+      b.fehlt.length
+        ? h('div', { class: 'fehlt' }, h('b', null, 'Fehlt: '), b.fehlt.map(zName).join(', '))
+        : h('div', { class: 'komplett' }, '✓ Alle Zutaten im Angebot' + (S.laden ? ' bei ' + S.laden : '')));
+  }
+
+  // Auswahl „Einkaufen bei …“ – nur Märkte, die gerade Angebote haben
+  function zeigeLaden() {
+    const sel = $('#laden');
+    const da = [...new Set(ANGEBOTE.map(a => a.markt))].sort((x, y) => x.localeCompare(y, 'de'));
+    if (S.laden && !da.includes(S.laden)) { S.laden = null; LS.set('laden', null); }
+    sel.replaceChildren(h('option', { value: '' }, '🛒 Alle Märkte'),
+      ...da.map(m => h('option', { value: m }, `🛒 nur ${m} (${ANGEBOTE.filter(a => a.markt === m && a.keys.length).length} passende)`)));
+    sel.value = S.laden || '';
   }
 
   function bestesAngebot(ang) {
@@ -209,8 +262,10 @@
       h('p', { class: 'leise' }, 'Für 2 Portionen · Nährwerte pro Portion, geschätzt' + (kosten ? ` · Angebote zusammen ca. ${euro(kosten)} (Packungspreise)` : '')),
       h('h3', null, 'Zutaten'),
       h('ul', { class: 'zutaten' }, b.details.map(d => h('li', null,
-        h('span', { class: d.ang.length ? 'ok' : 'nein' }, d.ang.length ? '✓' : '·'),
+        h('span', { class: d.ang.length ? 'ok' : d.grund ? 'grund' : 'nein' }, d.ang.length ? '✓' : d.grund ? '○' : '✗'),
         h('span', null, (Z[d.key]?.name || d.key) + (d.menge ? ' – ' + d.menge : ''),
+          !d.ang.length && d.grund ? h('small', null, GRUND.has(d.key) ? 'Grundzutat – meist im Haus' : 'kleine Menge – zählt nicht als fehlend') : null,
+          !d.ang.length && !d.grund ? h('small', { class: 'fehlt' }, 'nicht im Angebot' + (S.laden ? ' bei ' + S.laden : '')) : null,
           d.ang.length ? h('small', null, d.ersatz ? h('i', null, 'Ersatz: ' + (Z[d.ersatz]?.name || d.ersatz) + ' – ') : null, bestesAngebot(d.ang)) : null)))),
       r.v?.length ? h('p', { class: 'leise' }, 'Aus dem Vorrat: ' + r.v.map(k => Z[k]?.name || k).join(', ')) : null,
       h('h3', null, 'Zubereitung'),
@@ -302,7 +357,7 @@
     const jetzt = Date.now();
     S.eigene = S.eigene.filter(e => !e.gueltig_bis || new Date(e.gueltig_bis).getTime() >= jetzt);
     LS.set('eigene', S.eigene);
-    aufbereiten(); zeigeEigene(); zeigeAngebote(); zeigeRezepte();
+    aufbereiten(); zeigeLaden(); zeigeEigene(); zeigeAngebote(); zeigeRezepte();
   }
 
   // ---------------------------------------------------------- Claude (direkt aus dem Browser)
@@ -348,7 +403,7 @@
   // Gemeinsame Bausteine für „Rezept erfinden“ (API) und „In Claude erstellen“ (Abo)
   function kiAuftrag(app) {
     const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
-    const passend = Object.entries(PRO_ZUTAT)
+    const passend = Object.entries(PRO_ZUTAT).map(([k, l]) => [k, imLaden(l)]).filter(([, l]) => l.length)
       .filter(([k]) => !Z[k]?.vorrat && (fleisch || !Z[k]?.v || (!vegan && Z[k].v === 1)))
       .map(([k, l]) => `- ${k} (${Z[k].name}): ${(app ? l.slice(0, 1).map(a => `${a.markt}${a.preis != null ? ' ' + euro(a.preis) : ''}`) : l.slice(0, 3).map(a => `${a.markt} ${(a.marke ? a.marke + ' ' : '') + a.name}${a.preis != null ? ' ' + euro(a.preis) : ''}`)).join('; ')}`)
       .join('\n');
@@ -358,7 +413,7 @@
     const art = vegan ? 'VEGANES (keine tierischen Produkte, auch kein Honig)' : fleisch ? 'Rezept mit magerem Fleisch oder Fisch als Eiweißquelle (keine Wurst, keine Fertigprodukte); ein' : 'vegetarisches (kein Fleisch, kein Fisch)';
     const kopf = `Erfinde ein ${art} Rezept für 2 Portionen.${fokusText ? '\nBesonders wichtig sind mir: ' + fokusText + '.' : ''}
 Ziel: gesund (viel Gemüse, Hülsenfrüchte, Vollkorn, wenig Zucker und Fett, ausreichend Eiweiß) und richtig lecker – keine langweilige Diätküche.
-Nutze möglichst viele der folgenden aktuellen Supermarkt-Angebote aus Lüneburg als Hauptzutaten (Schlüssel vor der Klammer):
+Nutze möglichst viele der folgenden aktuellen Supermarkt-Angebote aus Lüneburg${S.laden ? ' (ich kaufe bei ' + S.laden + ' ein)' : ''} als Hauptzutaten (Schlüssel vor der Klammer):
 ${passend}
 `;
     const wunschText = wunsch ? (app ? 'Meine Wünsche: ' + wunsch : 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' + JSON.stringify(wunsch)) : '';
@@ -611,7 +666,7 @@ ${wunschText}`;
     $('#fokus-text').textContent = S.fokus.length ? '· ' + S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ') : '· nichts gewählt';
   }
 
-  function alles() { aufbereiten(); zeigeStand(); zeigeRezepte(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
+  function alles() { aufbereiten(); zeigeLaden(); zeigeStand(); zeigeRezepte(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
 
   // ---------------------------------------------------------- Ereignisse
   function verdrahten() {
@@ -651,6 +706,7 @@ ${wunschText}`;
     });
     $('#foto').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) fotoAuslesen(f); e.target.value = ''; });
     $('#ki-los').addEventListener('click', kiRezept);
+    $('#laden').addEventListener('change', e => { S.laden = e.target.value || null; LS.set('laden', S.laden); zeigeRezepte(); });
     $('#app-oeffnen').addEventListener('click', () => anClaude('oeffnen'));
     $('#app-teilen').addEventListener('click', () => anClaude(navigator.share ? 'teilen' : 'kopieren'));
     $('#app-kopieren').addEventListener('click', () => anClaude('kopieren'));
