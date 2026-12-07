@@ -1,0 +1,7 @@
+# Laufzeitdaten (werden vom Abruf erzeugt)
+web/angebote.json
+web/angebote.tmp
+holen/prospekt_cache.json
+holen/tessdata/
+__pycache__/
+*.pyc

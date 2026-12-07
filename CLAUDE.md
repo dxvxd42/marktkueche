@@ -1,0 +1,24 @@
+# Marktküche
+
+Web-App (PWA): erfasst Supermarkt-Angebote für Lüneburg (PLZ 21335) und schlägt passende gesunde Rezepte vor.
+Ernährung: Vegan / Vegetarisch / Mit Fleisch. Menü „Worauf legst du Wert?“ (Eiweiß, Ballaststoffe, kcal, KH, Fett, Zeit, Angebote).
+Kommunikation mit dem Nutzer auf Deutsch.
+
+## Aufbau
+- `holen/angebote_holen.py` – Abrufprogramm (Python, nur Standardbibliothek; `anthropic` optional für Prospekte).
+  Quellen: Penny + Aldi Nord + Alnatura (eigene Websites), `kaufda.py` (öffentliche kaufDA-Suche, regional, je Begriff aus `begriffe.py`),
+  `prospekte.py` (Prospektseiten, die kaufDA zu den Begriffen nennt: Tesseract-OCR siebt vor, Claude Haiku 5.5 liest Preise; Cache `prospekt_cache.json`).
+  Einstellungen in `holen/einstellungen.json`. Schreibt `web/angebote.json`.
+- `web/` – die App ohne Build-Schritt: `index.html`, `app.js`, `zutaten.js` (Wörterbuch Angebot→Zutat), `rezepte.js` (vegan/vegetarisch),
+  `rezepte-fleisch.js`, `naehrwerte.js` ([Fett, Ballaststoffe]; KH wird errechnet), `sw.js`, `manifest.webmanifest`.
+- KI im Browser: „Rezept erfinden“ (Standard Opus 5.5, wählbar) und „Prospekt-Foto“ (Haiku 5.5) direkt an api.anthropic.com mit dem Schlüssel des Nutzers (localStorage).
+
+## Regeln
+- Bot-Schutz (403) wird NICHT umgangen; keine aus Apps/Websites extrahierten Schlüssel oder Zertifikate (Marktguru, Rewe-mTLS, Lidl-Plus-Imitation ausgeschlossen).
+- kaufDA: crawl-delay ≥ 2 s, ehrlicher User-Agent, nur Lebensmittelhändler (Liste `MARKTNAMEN`).
+- Neue Rezepte: Zutaten-Schlüssel müssen in `zutaten.js` existieren; `art` muss zu den Zutaten passen (v:1 Milch/Ei, v:2 Fleisch/Fisch). Prüfskript siehe Verlauf (node, lädt alle JS-Dateien).
+- Neue Web-Dateien in `sw.js` (APP-Liste) eintragen und CACHE-Version erhöhen.
+
+## Testen
+- `python3 holen/angebote_holen.py --begriffe "Brokkoli,Tofu" --max-seiten 3` (schnell), voll ca. 5 Min.
+- `cd web && python3 -m http.server 8765` → http://127.0.0.1:8765/?ern=fleisch&fokus=eiweiss

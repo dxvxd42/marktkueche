@@ -1,0 +1,10 @@
+{
+  "plz": "21335",
+  "ort": "Lüneburg",
+  "lat": 53.2459,
+  "lng": 10.4093,
+  "max_entfernung_km": 25,
+  "kaufda_abstand_s": 2.5,
+  "prospekt_max_seiten_pro_lauf": 60,
+  "prospekt_modell": "claude-haiku-5-5"
+}

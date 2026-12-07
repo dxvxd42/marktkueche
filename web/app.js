@@ -1,0 +1,564 @@
+/* Marktküche – App-Logik. Keine Fremdbibliotheken, keine Tracker.
+ * Daten: angebote.json (vom Abrufprogramm), eigene Angebote + Einstellungen in localStorage.
+ */
+(function () {
+  'use strict';
+  const { Z, zuordnen, AUCH } = window.MKZutaten;
+  const REZEPTE = window.MKRezepte;
+  const NW = window.MKNaehrwerte || {};
+  function naehrwerte(r) {
+    if (r.f == null && NW[r.id]) [r.f, r.b] = NW[r.id];
+    if (r.kh == null && r.kcal && r.f != null) r.kh = Math.max(0, Math.round((r.kcal - 4 * (r.eiweiss || 0) - 9 * r.f - 2 * (r.b || 0)) / 4));
+    return r;
+  }
+  REZEPTE.forEach(naehrwerte);
+  const FOKUS = [
+    { id: 'eiweiss', name: 'Viel Eiweiß', wert: r => r.eiweiss, hoch: true },
+    { id: 'ballast', name: 'Viele Ballaststoffe', wert: r => r.b, hoch: true },
+    { id: 'kcal', name: 'Wenig Kalorien', wert: r => r.kcal, hoch: false },
+    { id: 'kh', name: 'Wenig Kohlenhydrate', wert: r => r.kh, hoch: false },
+    { id: 'fett', name: 'Wenig Fett', wert: r => r.f, hoch: false },
+    { id: 'schnell', name: 'Schnell (Zeit)', wert: r => r.zeit, hoch: false },
+    { id: 'angebote', name: 'Viele Angebote (günstig)', wert: null },
+  ];
+  const ALLE_MAERKTE = ['Aldi Nord', 'Aldi Süd', 'Alnatura', 'Denns', 'Edeka', 'Kaufland', 'Lidl', 'Netto', 'Penny', 'Rewe', 'Norma', 'Marktkauf', 'Famila', 'Combi', 'Globus'];
+  const API = 'https://api.anthropic.com/v1/messages';
+  const API_VERSION = '2026-10-21';
+
+  // ---------------------------------------------------------- Speicher
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem('mk.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('mk.' + k, JSON.stringify(v)); } catch { /* voll */ } },
+  };
+  const S = {
+    ern: LS.get('ern', 'vegan'),
+    maerkte: LS.get('maerkte', null), // null = alle
+    favs: new Set(LS.get('favs', [])),
+    eigene: LS.get('eigene', []),
+    kiRezepte: LS.get('kiRezepte', []).map(naehrwerte),
+    fokus: LS.get('fokus', []), nurFleisch: false,
+    kat: null, zeit: false, nurFav: false, nurKi: false, suche: '',
+    ansicht: 'zutaten', aSuche: '',
+    daten: null,
+  };
+
+  // ---------------------------------------------------------- Helfer
+  const $ = (s, el = document) => el.querySelector(s);
+  function h(tag, attrs, ...kinder) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kinder.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+    return el;
+  }
+  const breite = (el, q) => { el.style.width = Math.round(q * 100) + '%'; return el; }; // CSSOM statt style-Attribut (CSP)
+  const euro = p => (p == null ? '' : p.toFixed(2).replace('.', ',') + ' €');
+  const datum = s => { const d = new Date(s); return isNaN(d) ? null : d; };
+  const kurzDatum = d => d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  function marktAktiv(m) { return !S.maerkte || S.maerkte.includes(m); }
+
+  // ---------------------------------------------------------- Angebote aufbereiten
+  let ANGEBOTE = [];     // alle gültigen Lebensmittel-Angebote der gewählten Märkte, mit .keys
+  let PRO_ZUTAT = {};    // key → Angebote, nach Preis sortiert
+
+  function aufbereiten() {
+    const jetzt = Date.now();
+    const bald = jetzt + 3 * 864e5; // Angebote, die in den nächsten 3 Tagen starten, zählen mit
+    const roh = (S.daten?.angebote || []).concat(S.eigene.map(e => ({ ...e, quelle: 'eigene' })));
+    const gesehen = new Set();
+    ANGEBOTE = [];
+    for (const a of roh) {
+      if (!a || !a.name || !marktAktiv(a.markt)) continue;
+      const bis = datum(a.gueltig_bis), von = datum(a.gueltig_von);
+      if (bis && bis.getTime() < jetzt) continue;
+      if (von && von.getTime() > bald) continue;
+      const sig = (a.markt + '|' + (a.marke || '') + '|' + a.name + '|' + a.preis).toLowerCase();
+      if (gesehen.has(sig)) continue;
+      gesehen.add(sig);
+      const keys = zuordnen((a.marke || '') + ' ' + a.name, a.kategorie);
+      ANGEBOTE.push({ ...a, keys, _von: von, _bis: bis });
+    }
+    PRO_ZUTAT = {};
+    for (const a of ANGEBOTE) for (const k of a.keys) (PRO_ZUTAT[k] ||= []).push(a);
+    for (const l of Object.values(PRO_ZUTAT)) l.sort((x, y) => (x.preis ?? 99) - (y.preis ?? 99));
+  }
+
+  function angeboteFuer(key) {
+    const l = PRO_ZUTAT[key] || [];
+    if (l.length) return { ang: l, ersatz: null };
+    for (const alt of AUCH[key] || []) if (PRO_ZUTAT[alt]?.length) return { ang: PRO_ZUTAT[alt], ersatz: alt };
+    return { ang: [], ersatz: null };
+  }
+
+  // ---------------------------------------------------------- Rezepte bewerten
+  const GERING = new Set(['zwiebel', 'knoblauch', 'kraeuter', 'zitrone']); // günstige Grundzutaten zählen weniger
+  function bewerten(r) {
+    let punkte = 0, max = 0, treffer = 0;
+    const details = r.z.map(([key, menge], i) => {
+      const gew = (GERING.has(key) ? 0.5 : 1) * (i < 3 ? 2 : 1);
+      max += gew;
+      const { ang, ersatz } = angeboteFuer(key);
+      if (ang.length) { punkte += ersatz ? gew * 0.6 : gew; treffer++; }
+      return { key, menge, ang, ersatz };
+    });
+    return { r, punkte, quote: max ? punkte / max : 0, treffer, details };
+  }
+
+  function sichtbareRezepte() {
+    const alle = REZEPTE.concat(S.kiRezepte);
+    const q = S.suche.trim().toLowerCase();
+    return alle
+      .filter(r => S.ern === 'fleisch' || r.art === 'vegan' || (S.ern === 'veggie' && r.art === 'veggie'))
+      .filter(r => !S.nurFleisch || r.art === 'fleisch')
+      .filter(r => !S.kat || r.kat === S.kat)
+      .filter(r => !S.zeit || r.zeit <= 30)
+      .filter(r => !S.nurFav || S.favs.has(r.id))
+      .filter(r => !S.nurKi || r.ki)
+      .filter(r => !q || r.name.toLowerCase().includes(q) || r.z.some(([k]) => (Z[k]?.name || k).toLowerCase().includes(q)))
+      .map(bewerten)
+      .map((b, _, alle) => { b.gesamt = gesamtwert(b, alle); return b; })
+      .sort((a, b) => b.gesamt - a.gesamt || b.punkte - a.punkte || a.r.zeit - b.r.zeit);
+  }
+
+  // Gesamtwert: Angebots-Passung + gewählte Schwerpunkte (je 0..1, über die sichtbaren Rezepte normiert)
+  function gesamtwert(b, alle) {
+    let w = b.quote * (S.fokus.length ? 1 : 3) + b.punkte / 100;
+    for (const id of S.fokus) {
+      const f = FOKUS.find(x => x.id === id);
+      if (!f) continue;
+      if (!f.wert) { w += b.quote * 1.5; continue; }
+      const werte = alle.map(x => f.wert(x.r)).filter(v => v != null);
+      const v = f.wert(b.r);
+      if (v == null || !werte.length) continue;
+      const min = Math.min(...werte), max = Math.max(...werte);
+      const n = max > min ? (v - min) / (max - min) : 0.5;
+      w += 1.5 * (f.hoch ? n : 1 - n);
+    }
+    return w;
+  }
+
+  // ---------------------------------------------------------- Darstellung: Rezepte
+  function etiketten(r) {
+    return h('div', { class: 'meta' },
+      h('span', { class: 'etikett ' + r.art }, r.art === 'vegan' ? 'vegan' : r.art === 'veggie' ? 'vegetarisch' : r.fisch ? 'mit Fisch' : 'mit Fleisch'),
+      r.ki ? h('span', { class: 'etikett ki' }, '✦ KI') : null,
+      h('span', { class: 'etikett' + (S.fokus.includes('schnell') ? ' hervor' : '') }, '⏱ ' + r.zeit + ' Min.'),
+      r.kcal ? h('span', { class: 'etikett' + (S.fokus.includes('kcal') ? ' hervor' : '') }, 'ca. ' + r.kcal + ' kcal') : null,
+      r.eiweiss ? h('span', { class: 'etikett' + (S.fokus.includes('eiweiss') ? ' hervor' : '') }, r.eiweiss + ' g Eiweiß') : null,
+      r.b != null && S.fokus.includes('ballast') ? h('span', { class: 'etikett hervor' }, r.b + ' g Ballaststoffe') : null,
+      r.kh != null && S.fokus.includes('kh') ? h('span', { class: 'etikett hervor' }, r.kh + ' g KH') : null,
+      r.f != null && S.fokus.includes('fett') ? h('span', { class: 'etikett hervor' }, r.f + ' g Fett') : null);
+  }
+
+  function naehrTabelle(r) {
+    const z = [['kcal', r.kcal, 'kcal'], ['eiweiss', r.eiweiss, 'Eiweiß g'], ['kh', r.kh, 'KH g'], ['fett', r.f, 'Fett g'], ['ballast', r.b, 'Ballastst. g']];
+    return h('div', { class: 'naehr', 'aria-label': 'Nährwerte pro Portion (Schätzung)' },
+      z.map(([id, v, t]) => h('div', { class: S.fokus.includes(id) ? 'hervor' : null }, h('b', null, v ?? '–'), t)));
+  }
+
+  function zeigeRezepte() {
+    const liste = sichtbareRezepte();
+    const box = $('#rezept-liste');
+    box.replaceChildren();
+    $('#rezept-info').textContent = liste.length
+      ? `${liste.length} Rezepte – sortiert nach ${S.fokus.length ? 'deinen Schwerpunkten und ' : ''}Zutaten im Angebot`
+      : '';
+    if (!liste.length) {
+      box.append(h('p', { class: 'leer' }, S.nurKi ? 'Noch keine KI-Rezepte. Im Reiter „KI-Koch“ kannst du eins erfinden lassen.' : 'Keine passenden Rezepte.'));
+      return;
+    }
+    for (const b of liste) {
+      const r = b.r;
+      const imAngebot = b.details.filter(d => d.ang.length).map(d => d.ersatz ? (Z[d.ersatz]?.name || d.ersatz) + ' (Ersatz)' : (Z[d.key]?.name || d.key));
+      box.append(h('button', { type: 'button', class: 'karte', onclick: () => oeffneRezept(b) },
+        h('div', { class: 'detail-kopf' }, h('h3', null, r.name), S.favs.has(r.id) ? h('span', { 'aria-label': 'Favorit' }, '♥') : null),
+        etiketten(r),
+        h('div', { class: 'passung' },
+          h('div', { class: 'balken', 'aria-hidden': 'true' }, breite(h('i'), b.quote)),
+          h('span', null, `${b.treffer}/${r.z.length} im Angebot`)),
+        imAngebot.length ? h('div', { class: 'treffer' }, h('b', null, 'Angebot: '), imAngebot.slice(0, 5).join(', ')) : null));
+    }
+  }
+
+  function bestesAngebot(ang) {
+    const a = ang[0];
+    return [h('b', null, a.markt), ' ', (a.marke ? a.marke + ' ' : '') + a.name, a.preis != null ? ' – ' + euro(a.preis) : '',
+      ang.length > 1 ? ` (+${ang.length - 1} weitere)` : ''];
+  }
+
+  function oeffneRezept(b) {
+    const r = b.r;
+    const dlg = $('#detail');
+    const fav = h('button', { type: 'button', class: 'fav', 'aria-label': 'Favorit', onclick: () => {
+      S.favs.has(r.id) ? S.favs.delete(r.id) : S.favs.add(r.id);
+      LS.set('favs', [...S.favs]); fav.textContent = S.favs.has(r.id) ? '♥' : '♡'; zeigeRezepte();
+    } }, S.favs.has(r.id) ? '♥' : '♡');
+    const einkauf = b.details.filter(d => !Z[d.key]?.vorrat);
+    const kosten = b.details.reduce((s, d) => s + (d.ang[0]?.preis || 0), 0);
+    $('#detail-inhalt').replaceChildren(...[
+      h('div', { class: 'detail-kopf' }, h('h2', null, r.name), h('div', { class: 'knoepfe' }, fav,
+        h('button', { type: 'button', class: 'schliessen', 'aria-label': 'Schließen', onclick: () => dlg.close() }, '✕'))),
+      etiketten(r),
+      naehrTabelle(r),
+      h('p', { class: 'leise' }, 'Für 2 Portionen · Nährwerte pro Portion, geschätzt' + (kosten ? ` · Angebote zusammen ca. ${euro(kosten)} (Packungspreise)` : '')),
+      h('h3', null, 'Zutaten'),
+      h('ul', { class: 'zutaten' }, b.details.map(d => h('li', null,
+        h('span', { class: d.ang.length ? 'ok' : 'nein' }, d.ang.length ? '✓' : '·'),
+        h('span', null, (Z[d.key]?.name || d.key) + (d.menge ? ' – ' + d.menge : ''),
+          d.ang.length ? h('small', null, d.ersatz ? h('i', null, 'Ersatz: ' + (Z[d.ersatz]?.name || d.ersatz) + ' – ') : null, bestesAngebot(d.ang)) : null)))),
+      r.v?.length ? h('p', { class: 'leise' }, 'Aus dem Vorrat: ' + r.v.map(k => Z[k]?.name || k).join(', ')) : null,
+      h('h3', null, 'Zubereitung'),
+      h('ol', { class: 'schritte' }, r.s.map(t => h('li', null, t))),
+      r.tipp ? h('p', { class: 'hinweis' }, r.tipp) : null,
+      h('button', { type: 'button', class: 'knopf', onclick: () => teileEinkauf(r, einkauf) }, '🛒 Einkaufsliste teilen'),
+      r.ki ? h('button', { type: 'button', class: 'knopf zweit', onclick: () => {
+        S.kiRezepte = S.kiRezepte.filter(x => x.id !== r.id); LS.set('kiRezepte', S.kiRezepte); dlg.close(); zeigeRezepte();
+      } }, 'KI-Rezept löschen') : null].filter(Boolean));
+    dlg.showModal();
+  }
+
+  async function teileEinkauf(r, einkauf) {
+    const zeilen = einkauf.map(d => {
+      const a = d.ang[0];
+      return `• ${Z[d.key]?.name || d.key}${d.menge ? ' (' + d.menge + ')' : ''}${a ? ` – ${a.markt}${a.preis != null ? ' ' + euro(a.preis) : ''}` : ''}`;
+    });
+    const text = `Einkauf für „${r.name}“:\n` + zeilen.join('\n');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Einkaufsliste', text });
+      else { await navigator.clipboard.writeText(text); alertLeise('Einkaufsliste kopiert.'); }
+    } catch { /* abgebrochen */ }
+  }
+  function alertLeise(t) { $('#rezept-info').textContent = t; }
+
+  // ---------------------------------------------------------- Darstellung: Angebote
+  function angebotZeile(a) {
+    const zeit = a._bis ? 'bis ' + kurzDatum(a._bis) : '';
+    const ab = a._von && a._von.getTime() > Date.now() ? 'ab ' + kurzDatum(a._von) : '';
+    return h('div', { class: 'angebot' },
+      h('span', null, h('span', { class: 'markt' }, a.markt), ' · ', (a.marke ? a.marke + ' ' : '') + a.name),
+      h('span', { class: 'preis' }, a.preis != null ? euro(a.preis) : '–'),
+      h('span', { class: 'klein' }, [a.einheit, a.grundpreis, ab || zeit, a.hinweis,
+        a.quelle === 'Prospekt' ? 'aus Prospekt' + (a.seite ? ' S. ' + a.seite : '') : a.quelle === 'eigene' ? 'selbst eingetragen' : null]
+        .filter(Boolean).join(' · ')));
+  }
+
+  function zeigeAngebote() {
+    const box = $('#angebot-liste');
+    box.replaceChildren();
+    const q = S.aSuche.trim().toLowerCase();
+    if (S.ansicht === 'zutaten') {
+      const keys = Object.keys(PRO_ZUTAT)
+        .filter(k => !Z[k]?.vorrat || Z[k]?.zeigen)
+        .filter(k => S.ern === 'fleisch' || !Z[k]?.v || (S.ern === 'veggie' && Z[k].v === 1))
+        .filter(k => !q || (Z[k]?.name || k).toLowerCase().includes(q) || PRO_ZUTAT[k].some(a => a.name.toLowerCase().includes(q)))
+        .sort((a, b) => (Z[a]?.name || a).localeCompare(Z[b]?.name || b, 'de'));
+      if (!keys.length) { box.append(h('p', { class: 'leer' }, 'Keine passenden Angebote gefunden.')); return; }
+      for (const k of keys) {
+        const l = PRO_ZUTAT[k];
+        box.append(h('div', { class: 'gruppe' },
+          h('h3', null, Z[k]?.name || k, h('small', null, l.length + (l.length === 1 ? ' Angebot' : ' Angebote'))),
+          l.slice(0, 8).map(angebotZeile),
+          l.length > 8 ? h('p', { class: 'leise' }, `… und ${l.length - 8} weitere`) : null));
+      }
+    } else {
+      const l = ANGEBOTE
+        .filter(a => !q || ((a.marke || '') + ' ' + a.name + ' ' + (a.kategorie || '')).toLowerCase().includes(q))
+        .sort((a, b) => a.markt.localeCompare(b.markt, 'de') || a.name.localeCompare(b.name, 'de'));
+      box.append(h('p', { class: 'leise' }, `${l.length} Angebote`));
+      const gruppen = {};
+      for (const a of l) (gruppen[a.markt] ||= []).push(a);
+      for (const [m, as] of Object.entries(gruppen)) {
+        box.append(h('div', { class: 'gruppe' }, h('h3', null, m, h('small', null, as.length + ' Angebote')), as.slice(0, 300).map(angebotZeile)));
+      }
+    }
+  }
+
+  function zeigeEigene() {
+    const ul = $('#eigene-liste');
+    ul.replaceChildren();
+    S.eigene.forEach((e, i) => ul.append(h('li', null,
+      h('span', null, h('b', null, e.markt), ' ', e.name, e.preis != null ? ' – ' + euro(e.preis) : '', e.gueltig_bis ? ' (bis ' + kurzDatum(new Date(e.gueltig_bis)) + ')' : ''),
+      h('button', { type: 'button', class: 'mini', onclick: () => { S.eigene.splice(i, 1); speichereEigene(); } }, 'entfernen'))));
+  }
+  function speichereEigene() {
+    // abgelaufene eigene Angebote automatisch entfernen
+    const jetzt = Date.now();
+    S.eigene = S.eigene.filter(e => !e.gueltig_bis || new Date(e.gueltig_bis).getTime() >= jetzt);
+    LS.set('eigene', S.eigene);
+    aufbereiten(); zeigeEigene(); zeigeAngebote(); zeigeRezepte();
+  }
+
+  // ---------------------------------------------------------- Claude (direkt aus dem Browser)
+  async function claude(body) {
+    const key = LS.get('apiKey', '');
+    if (!key) throw new Error('Kein API-Schlüssel – bitte unter Einstellungen eintragen.');
+    const headers = {
+      'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION,
+      'anthropic-dangerous-direct-browser-access': 'true',
+    };
+    // Opus/Sonnet 5.5: bei einer Ablehnung durch Sicherheitsfilter automatisch auf ein Ersatzmodell ausweichen
+    if (/opus-5-5|sonnet-5-5/.test(body.model)) { headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; body.fallbacks = 'default'; }
+    const res = await fetch(API, { method: 'POST', headers, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = j?.error?.message || res.statusText;
+      if (res.status === 401) throw new Error('API-Schlüssel ungültig.');
+      if (res.status === 429) throw new Error('Zu viele Anfragen – bitte kurz warten.');
+      throw new Error(`API-Fehler ${res.status}: ${msg}`);
+    }
+    if (j.stop_reason === 'refusal') throw new Error('Claude hat die Anfrage abgelehnt.');
+    if (j.stop_reason === 'max_tokens') throw new Error('Antwort war zu lang und wurde abgeschnitten.');
+    const text = (j.content || []).find(b => b.type === 'text')?.text;
+    if (!text) throw new Error('Leere Antwort.');
+    return JSON.parse(text);
+  }
+
+  const REZEPT_SCHEMA = {
+    type: 'object', additionalProperties: false,
+    required: ['name', 'kat', 'zeit', 'kcal', 'eiweiss', 'fett', 'ballaststoffe', 'zutaten', 'vorrat', 'schritte', 'tipp'],
+    properties: {
+      name: { type: 'string' },
+      kat: { type: 'string', enum: ['Frühstück', 'Hauptgericht', 'Suppe', 'Salat & Bowl'] },
+      zeit: { type: 'integer' }, kcal: { type: 'integer' }, eiweiss: { type: 'integer' }, fett: { type: 'integer' }, ballaststoffe: { type: 'integer' },
+      zutaten: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['zutat', 'menge'],
+        properties: { zutat: { type: 'string', enum: Object.keys(Z).filter(k => !Z[k].vorrat) }, menge: { type: 'string' } } } },
+      vorrat: { type: 'array', items: { type: 'string', enum: Object.keys(Z).filter(k => Z[k].vorrat) } },
+      schritte: { type: 'array', items: { type: 'string' } },
+      tipp: { type: 'string' },
+    },
+  };
+
+  async function kiRezept() {
+    const knopf = $('#ki-los'), st = $('#ki-status');
+    knopf.disabled = true; st.textContent = 'Claude denkt sich ein Rezept aus … (ca. 20–40 Sekunden)';
+    try {
+      const vegan = S.ern === 'vegan', fleisch = S.ern === 'fleisch';
+      const passend = Object.entries(PRO_ZUTAT)
+        .filter(([k]) => !Z[k]?.vorrat && (fleisch || !Z[k]?.v || (!vegan && Z[k].v === 1)))
+        .map(([k, l]) => `- ${k} (${Z[k].name}): ${l.slice(0, 3).map(a => `${a.markt} ${(a.marke ? a.marke + ' ' : '') + a.name}${a.preis != null ? ' ' + euro(a.preis) : ''}`).join('; ')}`)
+        .join('\n');
+      if (!passend) throw new Error('Keine passenden Angebote geladen.');
+      const vorhandene = REZEPTE.concat(S.kiRezepte).map(r => r.name).join(', ');
+      const wunsch = $('#ki-wunsch').value.trim().slice(0, 200);
+      const fokusText = S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ');
+      const art = vegan ? 'VEGANES (keine tierischen Produkte, auch kein Honig)' : fleisch ? 'Rezept mit magerem Fleisch oder Fisch als Eiweißquelle (keine Wurst, keine Fertigprodukte); ein' : 'vegetarisches (kein Fleisch, kein Fisch)';
+      const prompt = `Erfinde ein ${art} Rezept für 2 Portionen.${fokusText ? '\nBesonders wichtig sind dem Nutzer: ' + fokusText + '.' : ''}
+Ziel: gesund (viel Gemüse, Hülsenfrüchte, Vollkorn, wenig Zucker und Fett, ausreichend Eiweiß) und richtig lecker – keine langweilige Diätküche.
+Nutze möglichst viele der folgenden aktuellen Supermarkt-Angebote als Hauptzutaten (Schlüssel vor der Klammer):
+${passend}
+
+Regeln:
+- "zutaten": nur Schlüssel aus der erlaubten Liste, mit Menge für 2 Portionen; die ersten drei sind die Hauptzutaten.
+- "vorrat": Grundzutaten wie Öl, Salz, Gewürze, Brühe.
+- "schritte": 3–6 klare Arbeitsschritte, konkrete Gewürze und Mengen nennen.
+- kcal, eiweiss, fett, ballaststoffe: ehrliche Schätzung pro Portion in Gramm bzw. kcal.
+- "tipp": ein kurzer Tipp (Variante, Vorratshaltung oder Meal-Prep).
+- Nicht wiederholen: ${vorhandene}
+${wunsch ? 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' + JSON.stringify(wunsch) : ''}`;
+      const r = await claude({
+        model: LS.get('kiModell', 'claude-opus-5-5'),
+        max_tokens: 16000,
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: REZEPT_SCHEMA } },
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const rezept = {
+        id: 'ki-' + Date.now(), ki: true, art: vegan ? 'vegan' : fleisch ? 'fleisch' : 'veggie',
+        name: String(r.name).slice(0, 100), kat: r.kat, zeit: r.zeit, kcal: r.kcal, eiweiss: r.eiweiss, f: r.fett, b: r.ballaststoffe,
+        z: r.zutaten.filter(x => Z[x.zutat]).map(x => [x.zutat, String(x.menge).slice(0, 60)]),
+        v: r.vorrat.filter(k => Z[k]), s: r.schritte.map(t => String(t).slice(0, 600)), tipp: r.tipp ? String(r.tipp).slice(0, 300) : '',
+      };
+      // Sicherheitsnetz: Art aus den tatsächlichen Zutaten ableiten
+      if (rezept.z.some(([k]) => Z[k].v === 2)) { rezept.art = 'fleisch'; rezept.fisch = rezept.z.every(([k]) => Z[k].v !== 2 || Z[k].fisch); }
+      else if (rezept.z.some(([k]) => Z[k].v === 1)) rezept.art = 'veggie';
+      naehrwerte(rezept);
+      S.kiRezepte.unshift(rezept);
+      LS.set('kiRezepte', S.kiRezepte.slice(0, 50));
+      st.textContent = 'Fertig – gespeichert unter „Meine KI-Rezepte“.';
+      const b = bewerten(rezept);
+      $('#ki-ergebnis').replaceChildren(h('button', { type: 'button', class: 'karte', onclick: () => oeffneRezept(b) },
+        h('h3', null, rezept.name), etiketten(rezept), h('div', { class: 'treffer' }, `${b.treffer}/${rezept.z.length} Zutaten im Angebot – antippen für das Rezept`)));
+      oeffneRezept(b);
+      zeigeRezepte();
+    } catch (e) {
+      st.textContent = '⚠ ' + e.message;
+    } finally { knopf.disabled = false; }
+  }
+
+  // Prospekt-Foto → Angebote (Claude Haiku 5.5 liest das Bild)
+  const FOTO_SCHEMA = {
+    type: 'object', additionalProperties: false, required: ['markt', 'gueltig_bis', 'angebote'],
+    properties: {
+      markt: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      gueltig_bis: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
+      angebote: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'preis'],
+        properties: { name: { type: 'string' }, preis: { anyOf: [{ type: 'number' }, { type: 'null' }] } } } },
+    },
+  };
+  async function bildVerkleinern(datei, max = 1600) {
+    const bmp = await createImageBitmap(datei);
+    const f = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function fotoAuslesen(datei) {
+    const st = $('#foto-status');
+    st.textContent = 'Lese Prospekt …';
+    try {
+      const b64 = await bildVerkleinern(datei);
+      const heute = new Date().toISOString().slice(0, 10);
+      const r = await claude({
+        model: 'claude-haiku-5-5', max_tokens: 8000,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: FOTO_SCHEMA } },
+        messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+          { type: 'text', text: `Foto aus einem deutschen Supermarkt-Prospekt. Heute ist ${heute}. Lies alle LEBENSMITTEL-Angebote ab: name (mit Marke, wie gedruckt) und preis in Euro als Zahl (großes "1" mit kleinem "19" = 1.19; unklar = null). markt: Name des Supermarkts, falls erkennbar. gueltig_bis: letztes Gültigkeitsdatum (YYYY-MM-DD), falls aufgedruckt. Erfinde nichts.` },
+        ] }],
+      });
+      const markt = ALLE_MAERKTE.find(m => (r.markt || '').toLowerCase().includes(m.toLowerCase().split(' ')[0])) || $('#ea-markt').value;
+      const bis = r.gueltig_bis && /^\d{4}-\d\d-\d\d$/.test(r.gueltig_bis) ? r.gueltig_bis + 'T23:59:00' : null;
+      const neu = r.angebote.filter(a => a.name).slice(0, 60).map(a => ({
+        markt, name: String(a.name).slice(0, 80), preis: typeof a.preis === 'number' ? a.preis : null, gueltig_bis: bis, hinweis: 'aus Foto',
+      }));
+      S.eigene.push(...neu);
+      speichereEigene();
+      st.textContent = `${neu.length} Angebote von ${markt} übernommen – bitte kurz prüfen.`;
+      $('#eigene').open = true;
+    } catch (e) { st.textContent = '⚠ ' + e.message; }
+  }
+
+  // ---------------------------------------------------------- Einstellungen & Status
+  function zeigeEinstellungen() {
+    const box = $('#markt-auswahl');
+    box.replaceChildren();
+    const vorhanden = new Set((S.daten?.angebote || []).map(a => a.markt));
+    const liste = [...new Set(ALLE_MAERKTE.concat([...vorhanden]))].sort((a, b) => a.localeCompare(b, 'de'));
+    for (const m of liste) {
+      const cb = h('input', { type: 'checkbox', checked: marktAktiv(m), onchange: () => {
+        const aktiv = liste.filter(x => (x === m ? cb.checked : marktAktiv(x)));
+        S.maerkte = aktiv.length === liste.length ? null : aktiv;
+        LS.set('maerkte', S.maerkte); alles();
+      } });
+      box.append(h('label', null, cb, m, vorhanden.has(m) ? null : h('small', { class: 'leise' }, ' (nur Handeingabe)')));
+    }
+    const sel = $('#ea-markt');
+    sel.replaceChildren(...liste.map(m => h('option', null, m)));
+    $('#api-key').value = LS.get('apiKey', '') ? '••••••••••••' : '';
+    $('#ki-modell').value = LS.get('kiModell', 'claude-opus-5-5');
+
+    const q = $('#quellen');
+    q.replaceChildren();
+    for (const x of S.daten?.quellen || []) {
+      q.append(h('li', null, h('span', null, x.name),
+        h('span', { class: 'leise' }, x.ok ? `${x.anzahl} Angebote ✓` : `${x.fehler}${x.alt ? ` (zeige ${x.alt} vom letzten Lauf)` : ''}`)));
+    }
+    if (S.eigene.length) q.append(h('li', null, h('span', null, 'Eigene Einträge'), h('span', { class: 'leise' }, S.eigene.length + ' ✓')));
+  }
+
+  function zeigeStand() {
+    const d = S.daten;
+    if (!d) { $('#stand').textContent = 'Keine Angebotsdaten – nur eigene Einträge.'; return; }
+    const t = new Date(d.stand);
+    const alt = (Date.now() - t.getTime()) / 864e5;
+    $('#stand').textContent = `${ANGEBOTE.filter(a => a.keys.length).length} passende Angebote · ${d.region?.ort || ''} · Stand ${t.toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}${alt > 3 ? ' ⚠ veraltet' : ''}`;
+  }
+
+  function setzeErnaehrung() {
+    for (const b of document.querySelectorAll('[data-ern]')) b.setAttribute('aria-checked', String(b.dataset.ern === S.ern));
+    const c = document.querySelector('[data-nurfleisch]');
+    c.hidden = S.ern !== 'fleisch';
+    if (c.hidden && S.nurFleisch) { S.nurFleisch = false; c.classList.remove('aktiv'); }
+  }
+
+  function zeigeFokus() {
+    const box = $('#fokus-auswahl');
+    box.replaceChildren();
+    for (const f of FOKUS) {
+      const cb = h('input', { type: 'checkbox', checked: S.fokus.includes(f.id), onchange: () => {
+        S.fokus = cb.checked ? [...new Set(S.fokus.concat(f.id))] : S.fokus.filter(x => x !== f.id);
+        LS.set('fokus', S.fokus); zeigeFokusText(); zeigeRezepte();
+      } });
+      box.append(h('label', null, cb, f.name));
+    }
+    zeigeFokusText();
+  }
+  function zeigeFokusText() {
+    $('#fokus-text').textContent = S.fokus.length ? '· ' + S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ') : '· nichts gewählt';
+  }
+
+  function alles() { aufbereiten(); zeigeStand(); zeigeRezepte(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
+
+  // ---------------------------------------------------------- Ereignisse
+  function verdrahten() {
+    for (const b of document.querySelectorAll('[data-ern]')) b.addEventListener('click', () => {
+      S.ern = b.dataset.ern; LS.set('ern', S.ern); setzeErnaehrung(); zeigeRezepte(); zeigeAngebote();
+    });
+    for (const b of document.querySelectorAll('.leiste [data-tab]')) b.addEventListener('click', () => {
+      for (const x of document.querySelectorAll('.leiste [data-tab]')) x.classList.toggle('aktiv', x === b);
+      for (const s of document.querySelectorAll('.tab')) s.hidden = s.id !== 'tab-' + b.dataset.tab;
+      window.scrollTo(0, 0);
+    });
+    const kats = ['Frühstück', 'Hauptgericht', 'Suppe', 'Salat & Bowl'];
+    const kc = $('#kat-chips');
+    for (const k of kats) kc.append(h('button', { type: 'button', class: 'chip', onclick: e => {
+      S.kat = S.kat === k ? null : k;
+      for (const c of kc.children) c.classList.toggle('aktiv', c.textContent === S.kat);
+      zeigeRezepte();
+    } }, k));
+    document.querySelector('[data-zeit]').addEventListener('click', e => { S.zeit = !S.zeit; e.currentTarget.classList.toggle('aktiv', S.zeit); zeigeRezepte(); });
+    document.querySelector('[data-fav]').addEventListener('click', e => { S.nurFav = !S.nurFav; e.currentTarget.classList.toggle('aktiv', S.nurFav); zeigeRezepte(); });
+    document.querySelector('[data-nurfleisch]').addEventListener('click', e => { S.nurFleisch = !S.nurFleisch; e.currentTarget.classList.toggle('aktiv', S.nurFleisch); zeigeRezepte(); });
+    document.querySelector('[data-ki]').addEventListener('click', e => { S.nurKi = !S.nurKi; e.currentTarget.classList.toggle('aktiv', S.nurKi); zeigeRezepte(); });
+    $('#suche').addEventListener('input', e => { S.suche = e.target.value; zeigeRezepte(); });
+    $('#angebot-suche').addEventListener('input', e => { S.aSuche = e.target.value; zeigeAngebote(); });
+    for (const b of document.querySelectorAll('[data-ansicht]')) b.addEventListener('click', () => {
+      S.ansicht = b.dataset.ansicht;
+      for (const x of document.querySelectorAll('[data-ansicht]')) x.classList.toggle('aktiv', x === b);
+      zeigeAngebote();
+    });
+    $('#form-angebot').addEventListener('submit', e => {
+      e.preventDefault();
+      const p = parseFloat($('#ea-preis').value.replace(',', '.'));
+      const bis = $('#ea-bis').value;
+      S.eigene.push({ markt: $('#ea-markt').value, name: $('#ea-name').value.trim().slice(0, 80),
+        preis: isFinite(p) ? Math.round(p * 100) / 100 : null, gueltig_bis: bis ? bis + 'T23:59:00' : null });
+      e.target.reset(); speichereEigene();
+    });
+    $('#foto').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) fotoAuslesen(f); e.target.value = ''; });
+    $('#ki-los').addEventListener('click', kiRezept);
+    $('#key-speichern').addEventListener('click', () => {
+      const v = $('#api-key').value.trim();
+      if (v && !v.startsWith('•')) LS.set('apiKey', v);
+      LS.set('kiModell', $('#ki-modell').value);
+      zeigeEinstellungen();
+    });
+    $('#key-loeschen').addEventListener('click', () => { localStorage.removeItem('mk.apiKey'); zeigeEinstellungen(); });
+    $('#detail').addEventListener('click', e => { if (e.target.id === 'detail') e.target.close(); });
+  }
+
+  // ---------------------------------------------------------- Start
+  async function start() {
+    // Startwerte optional aus der Adresse, z. B. ?ern=fleisch&fokus=eiweiss,ballast
+    const qp = new URLSearchParams(location.search);
+    if (['vegan', 'veggie', 'fleisch'].includes(qp.get('ern'))) S.ern = qp.get('ern');
+    if (qp.get('fokus')) S.fokus = qp.get('fokus').split(',').filter(id => FOKUS.some(f => f.id === id));
+    setzeErnaehrung(); verdrahten(); zeigeFokus();
+    try {
+      const res = await fetch('angebote.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(res.status);
+      S.daten = await res.json();
+    } catch { S.daten = null; }
+    speichereEigene(); // räumt Abgelaufenes auf und zeichnet
+    zeigeStand(); zeigeEinstellungen();
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  start();
+})();

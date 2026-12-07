@@ -1,0 +1,62 @@
+# Marktküche: holt täglich die Angebote (Lüneburg), liest neue Prospektseiten und veröffentlicht die App.
+name: Angebote holen und veröffentlichen
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 4 * * *'   # täglich 04:30 UTC (05:30/06:30 deutscher Zeit)
+  workflow_dispatch:
+
+# Bausteine sind per Commit-Hash fixiert (Schutz vor nachträglich veränderten Versionen).
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  holen-und-veroeffentlichen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Werkzeuge installieren (Texterkennung, Claude-SDK)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu
+          pip install --quiet "anthropic>=1,<2"
+
+      # Bereits gelesene Prospektseiten merken, damit sie nicht erneut Geld kosten
+      - name: Prospekt-Zwischenspeicher laden
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            holen/prospekt_cache.json
+            web/angebote.json
+          key: angebote-${{ github.run_id }}
+          restore-keys: angebote-
+
+      - name: Angebote holen
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 holen/angebote_holen.py
+
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p _site
+          cp web/*.html web/*.js web/*.css web/*.json web/*.webmanifest web/*.svg web/*.png _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2f6b4f">
+<title>Marktküche</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="kopf">
+  <div class="kopf-titel">
+    <h1>Marktküche</h1>
+    <p id="stand" class="leise">Angebote werden geladen …</p>
+  </div>
+  <div class="ernaehrung" role="radiogroup" aria-label="Ernährung">
+    <button type="button" data-ern="vegan" role="radio">Vegan</button>
+    <button type="button" data-ern="veggie" role="radio">Vegetarisch</button>
+    <button type="button" data-ern="fleisch" role="radio">Mit Fleisch</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ REZEPTE -->
+  <section id="tab-rezepte" class="tab aktiv" aria-label="Rezepte">
+    <details class="kasten fokus" id="fokus-menue">
+      <summary>Worauf legst du Wert? <span id="fokus-text" class="leise"></span></summary>
+      <div id="fokus-auswahl" class="raster"></div>
+      <p class="leise">Mehrere Punkte möglich. Die Rezepte werden danach und nach den Angeboten sortiert. Nährwerte sind Schätzungen pro Portion.</p>
+    </details>
+    <div class="filterleiste">
+      <input id="suche" type="search" placeholder="Rezept oder Zutat suchen …" autocomplete="off">
+      <div id="kat-chips" class="chips"></div>
+      <div class="chips">
+        <button type="button" class="chip" data-zeit="30">bis 30 Min.</button>
+        <button type="button" class="chip" data-fav="1">♥ Favoriten</button>
+        <button type="button" class="chip" data-ki="1">✦ Meine KI-Rezepte</button>
+        <button type="button" class="chip" data-nurfleisch="1" hidden>🍗 nur Fleisch &amp; Fisch</button>
+      </div>
+    </div>
+    <p id="rezept-info" class="leise"></p>
+    <div id="rezept-liste" class="karten"></div>
+  </section>
+
+  <!-- ============ ANGEBOTE -->
+  <section id="tab-angebote" class="tab" aria-label="Angebote" hidden>
+    <div class="filterleiste">
+      <input id="angebot-suche" type="search" placeholder="Angebote durchsuchen …" autocomplete="off">
+      <div class="chips">
+        <button type="button" class="chip aktiv" data-ansicht="zutaten">Passend für Rezepte</button>
+        <button type="button" class="chip" data-ansicht="alle">Alle Lebensmittel</button>
+      </div>
+    </div>
+    <div id="angebot-liste"></div>
+
+    <details class="kasten" id="eigene">
+      <summary>Eigene Angebote eintragen</summary>
+      <p class="leise">Für Märkte, die nicht automatisch erfasst werden, oder Angebote aus dem Papierprospekt.</p>
+      <form id="form-angebot" class="formular" autocomplete="off">
+        <label>Markt <select id="ea-markt"></select></label>
+        <label>Produkt <input id="ea-name" required maxlength="80" placeholder="z. B. Bio-Brokkoli"></label>
+        <label>Preis (€) <input id="ea-preis" inputmode="decimal" maxlength="8" placeholder="1,29"></label>
+        <label>Gültig bis <input id="ea-bis" type="date"></label>
+        <button type="submit" class="knopf">Hinzufügen</button>
+      </form>
+      <div class="foto-zeile">
+        <label class="knopf zweit">📷 Prospekt-Foto auslesen
+          <input id="foto" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <span id="foto-status" class="leise"></span>
+      </div>
+      <ul id="eigene-liste" class="liste"></ul>
+    </details>
+  </section>
+
+  <!-- ============ KI-KOCH -->
+  <section id="tab-ki" class="tab" aria-label="KI-Koch" hidden>
+    <div class="kasten">
+      <h2>Neues Rezept aus den Angeboten</h2>
+      <p class="leise">Claude erfindet ein gesundes Rezept aus den aktuellen Angeboten deiner Märkte. Braucht einen API-Schlüssel (Einstellungen), kostet je Rezept ein paar Cent.</p>
+      <label class="block">Wünsche (optional)
+        <input id="ki-wunsch" maxlength="200" placeholder="z. B. schnell, scharf, für die Mittagspause, ohne Pilze">
+      </label>
+      <button id="ki-los" type="button" class="knopf">✦ Rezept erfinden</button>
+      <p id="ki-status" class="leise" role="status"></p>
+    </div>
+    <div id="ki-ergebnis"></div>
+  </section>
+
+  <!-- ============ EINSTELLUNGEN -->
+  <section id="tab-einst" class="tab" aria-label="Einstellungen" hidden>
+    <div class="kasten">
+      <h2>Meine Märkte</h2>
+      <div id="markt-auswahl" class="raster"></div>
+    </div>
+    <div class="kasten">
+      <h2>KI (Claude)</h2>
+      <p class="leise">Für „Rezept erfinden“ und „Prospekt-Foto“. Der Schlüssel bleibt nur auf diesem Gerät und geht direkt an api.anthropic.com.</p>
+      <label class="block">API-Schlüssel <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+      <label class="block">Modell für Rezepte
+        <select id="ki-modell">
+          <option value="claude-opus-5-5">Claude Opus 5.5 (beste Qualität, ca. 4–6 Cent)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (ca. 2–3 Cent)</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (sehr günstig)</option>
+        </select>
+      </label>
+      <button id="key-speichern" type="button" class="knopf zweit">Speichern</button>
+      <button id="key-loeschen" type="button" class="knopf zweit">Schlüssel löschen</button>
+    </div>
+    <div class="kasten">
+      <h2>Datenquellen</h2>
+      <ul id="quellen" class="liste"></ul>
+      <p class="leise">Angebote ohne Gewähr – maßgeblich ist der Preis im Markt. Nährwerte sind grobe Schätzungen pro Portion.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="leiste" aria-label="Bereiche">
+  <button type="button" data-tab="rezepte" class="aktiv"><span>🍲</span>Rezepte</button>
+  <button type="button" data-tab="angebote"><span>🏷️</span>Angebote</button>
+  <button type="button" data-tab="ki"><span>✦</span>KI-Koch</button>
+  <button type="button" data-tab="einst"><span>⚙️</span>Einstellungen</button>
+</nav>
+
+<dialog id="detail" aria-label="Rezept">
+  <div id="detail-inhalt"></div>
+</dialog>
+
+<script src="zutaten.js"></script>
+<script src="rezepte.js"></script>
+<script src="rezepte-fleisch.js"></script>
+<script src="naehrwerte.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
