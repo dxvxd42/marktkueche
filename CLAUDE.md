@@ -4,6 +4,20 @@ Web-App (PWA): erfasst Supermarkt-Angebote für Lüneburg (PLZ 21335) und schlä
 Ernährung: Vegan / Vegetarisch / Mit Fleisch. Menü „Worauf legst du Wert?“ (Eiweiß, Ballaststoffe, kcal, KH, Fett, Zeit, Angebote).
 Kommunikation mit dem Nutzer auf Deutsch.
 
+## Stand (07.12.2026, abends) – hier morgen weitermachen
+- **Live:** https://dxvxd42.github.io/marktkueche/ – Repo **öffentlich** (dxvxd42/marktkueche), Actions an, Pages über Workflow; täglicher Abruf 04:30 UTC.
+  Erster Lauf ok (622 Angebote), Aldi Nord fiel aus (Chromium-Sandbox auf Ubuntu 24.04) → Fix `--no-sandbox` nur bei `GITHUB_ACTIONS` gepusht; **Ergebnis des 2. Laufs prüfen** (`gh run list`).
+- Installierbarkeit live geprüft (CDP: keine Fehler), am **echten Handy noch ungetestet** (iPhone + Android).
+- Kein API-Guthaben im Console-Konto (ant-Anmeldung in `~/.local/opt/anthropic-cli/ant`, Apache Ant liegt auch auf PATH!) → Haiku-Prospektlesen ungetestet; Messprogramm `holen/haiku_test.py` (venv `.venv`) wartet. Kein Repo-Secret `ANTHROPIC_API_KEY`.
+- Testserver im Heimnetz: `cd web && python3 -m http.server 8765 --bind 192.168.178.177` (ufw muss Port freigeben).
+
+## Offen / nächste Schritte
+1. Nutzer will die App Freundin und Kollegen geben. Vorschlag wartet auf OK: ohne API-Schlüssel automatisch Claude-App-Weg im KI-Koch (statt Schalter), „Prospekt-Foto“ ohne Schlüssel ausblenden.
+2. Ergebnis 2. Actions-Lauf (Aldi Nord) prüfen.
+3. Handytest iPhone/Android (Installieren, Teilen-Ziel Android, Zurück-Taste, Wochenplan).
+4. Haiku-Test sobald Guthaben da ist; dann Secret im Repo setzen.
+5. Hinweis: Node-20-Warnung bei Actions (läuft noch, Bausteine irgendwann auf neuere Versionen heben – per Commit-Hash pinnen).
+
 ## Aufbau
 - `holen/angebote_holen.py` – Abrufprogramm (Python, nur Standardbibliothek; `anthropic` optional für Prospekte).
   Quellen: Penny + Aldi Nord + Alnatura (eigene Websites), `kaufda.py` (öffentliche kaufDA-Suche, regional, je Begriff aus `begriffe.py`),
