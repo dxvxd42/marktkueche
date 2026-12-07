@@ -13,10 +13,11 @@ Kommunikation mit dem Nutzer auf Deutsch.
 
 ## Offen / nächste Schritte
 1. ✓ (07.12.) KI-Koch ohne API-Schlüssel automatisch über Claude-App, Schalter + „Prospekt-Foto“ nur mit Schlüssel sichtbar. App kann an Freundin/Kollegen geteilt werden (Link).
-2. Ergebnis 2. Actions-Lauf (Aldi Nord) prüfen.
-3. Handytest iPhone/Android (Installieren, Teilen-Ziel Android, Zurück-Taste, Wochenplan).
-4. Haiku-Test sobald Guthaben da ist; dann Secret im Repo setzen.
-5. Hinweis: Node-20-Warnung bei Actions (läuft noch, Bausteine irgendwann auf neuere Versionen heben – per Commit-Hash pinnen).
+2. **Neu gewünscht (für 08.12.):** Auswahl der Personenanzahl (Rezepte sind für 2 Portionen; Mengen/Einkaufsliste/Wochenplan umrechnen) und eine übersichtlichere Angebotsseite (Reiter „Angebote“).
+3. Ergebnis 2. Actions-Lauf (Aldi Nord) prüfen.
+4. Handytest iPhone/Android (Installieren, Teilen-Ziel Android, Zurück-Taste, Wochenplan).
+5. Haiku-Test sobald Guthaben da ist; dann Secret im Repo setzen.
+6. Hinweis: Node-20-Warnung bei Actions (läuft noch, Bausteine irgendwann auf neuere Versionen heben – per Commit-Hash pinnen).
 
 ## Aufbau
 - `holen/angebote_holen.py` – Abrufprogramm (Python, nur Standardbibliothek; `anthropic` optional für Prospekte).
