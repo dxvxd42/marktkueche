@@ -1,5 +1,5 @@
 /* Marktküche – Service Worker: App offline, Angebote frisch (Netz zuerst, 4 s Zeitlimit). */
-const CACHE = 'marktkueche-v9';
+const CACHE = 'marktkueche-v12';
 const APP = ['./', 'index.html', 'style.css', 'app.js', 'zutaten.js', 'rezepte.js', 'rezepte-fleisch.js', 'naehrwerte.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

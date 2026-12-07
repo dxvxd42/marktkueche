@@ -37,7 +37,7 @@
     eigene: LS.get('eigene', []),
     kiRezepte: LS.get('kiRezepte', []).map(naehrwerte),
     fokus: LS.get('fokus', []), nurFleisch: false,
-    laden: LS.get('laden', null), alleZeigen: false, // laden: ein Markt für die Rezepte (null = alle)
+    laden: LS.get('laden', null), alleZeigen: false, plan: LS.get('plan', null), // laden: ein Markt für die Rezepte (null = alle)
     kat: null, zeit: false, nurFav: false, nurKi: false, suche: '',
     ansicht: 'zutaten', aSuche: '',
     daten: null,
@@ -237,6 +237,9 @@
     sel.replaceChildren(h('option', { value: '' }, '🛒 Alle Märkte'),
       ...da.map(m => h('option', { value: m }, `🛒 nur ${m} (${ANGEBOTE.filter(a => a.markt === m && a.keys.length).length} passende)`)));
     sel.value = S.laden || '';
+    const sel2 = $('#plan-laden');
+    sel2.replaceChildren(...[...sel.options].map(o => h('option', { value: o.value }, o.textContent)));
+    sel2.value = S.laden || '';
   }
 
   function bestesAngebot(ang) {
@@ -357,7 +360,7 @@
     const jetzt = Date.now();
     S.eigene = S.eigene.filter(e => !e.gueltig_bis || new Date(e.gueltig_bis).getTime() >= jetzt);
     LS.set('eigene', S.eigene);
-    aufbereiten(); zeigeLaden(); zeigeEigene(); zeigeAngebote(); zeigeRezepte();
+    aufbereiten(); zeigeLaden(); zeigeEigene(); zeigeAngebote(); zeigeRezepte(); zeigePlan();
   }
 
   // ---------------------------------------------------------- Claude (direkt aus dem Browser)
@@ -669,7 +672,194 @@ ${wunschText}`;
     $('#fokus-text').textContent = S.fokus.length ? '· ' + S.fokus.map(id => FOKUS.find(f => f.id === id)?.name).filter(Boolean).join(', ') : '· nichts gewählt';
   }
 
-  function alles() { aufbereiten(); zeigeLaden(); zeigeStand(); zeigeRezepte(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
+  function alles() { aufbereiten(); zeigeLaden(); zeigeStand(); zeigeRezepte(); zeigePlan(); zeigeAngebote(); zeigeEinstellungen(); zeigeEigene(); }
+
+  // ---------------------------------------------------------- Wochenplan
+  // Plan = { start: 'YYYY-MM-DD', tage: n, fruehstueck: bool, essen: [id …], frueh: [id …] }
+  const PLAN_OPT = () => LS.get('planOpt', { tage: 7, fruehstueck: false });
+  const HAUPT_KAT = new Set(['Hauptgericht', 'Suppe', 'Salat & Bowl']);
+  const heute0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const isoTag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // Kandidaten wie in der Rezeptliste (Ernährung, Markt, Schwerpunkte), aber ohne Such-/Chip-Filter
+  function planKandidaten(kats) {
+    const alle = REZEPTE.concat(S.kiRezepte)
+      .filter(r => S.ern === 'fleisch' || r.art === 'vegan' || (S.ern === 'veggie' && r.art === 'veggie'))
+      .filter(r => kats.has(r.kat))
+      .map(bewerten);
+    for (const b of alle) b.gesamt = gesamtwert(b, alle);
+    return alle;
+  }
+
+  // Wie viele Märkte braucht man für diese Rezepte? (gierige Mengenüberdeckung, wie in der Einkaufsliste)
+  function marktAnzahl(rezepte) {
+    const offen = new Map();
+    for (const b of rezepte) for (const d of b.details) if (d.ang.length && !d.grund) offen.set(d.key, new Set(d.ang.map(a => a.markt)));
+    let n = 0;
+    while (offen.size) {
+      const zaehl = new Map();
+      for (const ms of offen.values()) for (const m of ms) zaehl.set(m, (zaehl.get(m) || 0) + 1);
+      const markt = [...zaehl.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      for (const [k, ms] of offen) if (ms.has(markt)) offen.delete(k);
+      n++;
+    }
+    return n;
+  }
+
+  // Punktzahl eines Kandidaten im Zusammenhang mit dem bisherigen Plan
+  function planPunkte(b, gewaehlt) {
+    let w = b.gesamt - 1.2 * b.fehlt.length;                 // Angebote & Schwerpunkte, fehlende Zutaten kosten
+    const haupt = b.r.z[0]?.[0];
+    const gekauft = new Set(gewaehlt.flatMap(g => g.details.filter(d => d.ang.length && !d.grund).map(d => d.key)));
+    const geteilt = b.details.filter(d => d.ang.length && !d.grund && gekauft.has(d.key)).length;
+    w += Math.min(geteilt, 3) * 0.25;                          // Zutaten wiederverwenden = weniger Reste
+    if (gewaehlt.some(g => g.r.z[0]?.[0] === haupt)) w -= 1.5;  // Abwechslung bei der Hauptzutat
+    if (b.r.kat === 'Suppe' && gewaehlt.filter(g => g.r.kat === 'Suppe').length >= 2) w -= 1;
+    if (!S.laden) w -= 1 * Math.max(0, marktAnzahl([...gewaehlt, b]) - Math.max(1, marktAnzahl(gewaehlt))); // wenig Märkte ablaufen
+    const tier = gewaehlt.filter(g => g.r.art === 'fleisch').length;
+    if (b.r.art === 'fleisch' && tier >= 3) w -= 0.8 * (tier - 2); // gesund: nicht jeden Tag Fleisch/Fisch
+    return w;
+  }
+
+  function planWaehlen(kandidaten, anzahl, vorgabe = [], sperre = new Set()) {
+    const gewaehlt = [...vorgabe];
+    while (gewaehlt.length < anzahl) {
+      let best = null, bw = -Infinity;
+      for (const b of kandidaten) {
+        if (sperre.has(b.r.id) || gewaehlt.some(g => g.r.id === b.r.id)) continue;
+        const w = planPunkte(b, gewaehlt);
+        if (w > bw) { bw = w; best = b; }
+      }
+      if (!best) break;
+      gewaehlt.push(best);
+    }
+    return gewaehlt;
+  }
+
+  function planErstellen() {
+    const opt = PLAN_OPT();
+    const essen = planWaehlen(planKandidaten(HAUPT_KAT), opt.tage);
+    // Frühstück: zwei gute im Wechsel – spart Einkauf
+    const frueh = opt.fruehstueck ? planWaehlen(planKandidaten(new Set(['Frühstück'])), 2) : [];
+    S.plan = { start: isoTag(heute0()), tage: opt.tage, fruehstueck: opt.fruehstueck, essen: essen.map(b => b.r.id), frueh: frueh.map(b => b.r.id), gesperrt: {} };
+    LS.set('plan', S.plan);
+    zeigePlan();
+  }
+
+  function planTauschen(i) {
+    const plan = S.plan;
+    const kand = planKandidaten(HAUPT_KAT);
+    const nachId = new Map(kand.map(b => [b.r.id, b]));
+    const andere = plan.essen.filter((_, j) => j !== i).map(id => nachId.get(id)).filter(Boolean);
+    const sperre = new Set([...(plan.gesperrt[i] || []), plan.essen[i]]);
+    const neu = planWaehlen(kand, andere.length + 1, andere, sperre).slice(andere.length)[0];
+    if (!neu) return;
+    plan.gesperrt[i] = [...sperre].slice(-15);
+    plan.essen[i] = neu.r.id;
+    LS.set('plan', plan);
+    zeigePlan();
+  }
+
+  function zeigePlan() {
+    const opt = PLAN_OPT();
+    for (const c of document.querySelectorAll('[data-plantage]')) c.classList.toggle('aktiv', +c.dataset.plantage === opt.tage);
+    $('[data-planfrueh]').classList.toggle('aktiv', !!opt.fruehstueck);
+    const box = $('#plan-liste'), ek = $('#plan-einkauf');
+    box.replaceChildren(); ek.hidden = true;
+    const plan = S.plan;
+    $('#plan-los').textContent = plan ? '↻ Neuen Plan erstellen' : '✦ Wochenplan erstellen';
+    if (!plan) return;
+    const alle = new Map(REZEPTE.concat(S.kiRezepte).map(r => [r.id, r]));
+    const start = new Date(plan.start + 'T00:00:00');
+    const ende = new Date(start); ende.setDate(ende.getDate() + plan.tage - 1);
+    if (ende < heute0()) {
+      box.append(h('p', { class: 'leer' }, 'Dieser Plan ist abgelaufen – erstelle einen neuen mit den aktuellen Angeboten.'));
+      return;
+    }
+    const essen = plan.essen.map(id => alle.get(id)).filter(Boolean).map(bewerten);
+    const frueh = (plan.frueh || []).map(id => alle.get(id)).filter(Boolean).map(bewerten);
+    const angebotsEnde = Math.min(...ANGEBOTE.map(a => a._bis?.getTime() || Infinity));
+    plan.essen.forEach((id, i) => {
+      const b = essen.find(x => x.r.id === id);
+      if (!b) return;
+      const tag = new Date(start); tag.setDate(tag.getDate() + i);
+      const f = frueh.length ? frueh[i % frueh.length] : null;
+      box.append(h('div', { class: 'plan-tag' + (tag < heute0() ? ' vorbei' : '') },
+        h('div', { class: 'plan-datum' }, h('b', null, tag.toLocaleDateString('de-DE', { weekday: 'short' })), tag.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })),
+        h('div', { class: 'plan-essen' },
+          f ? h('button', { type: 'button', class: 'plan-frueh', onclick: () => oeffneRezept(f) }, '🥣 ', f.r.name) : null,
+          h('button', { type: 'button', class: 'plan-rezept', onclick: () => oeffneRezept(b) },
+            h('span', { class: 'plan-name' }, b.r.name),
+            h('span', { class: b.fehlt.length ? 'fehlt' : 'komplett' },
+              b.fehlt.length ? 'Fehlt: ' + b.fehlt.map(zName).join(', ') : '✓ alles im Angebot',
+              tag.getTime() > angebotsEnde ? ' · Angebote evtl. schon vorbei' : ''))),
+        h('button', { type: 'button', class: 'tauschen', 'aria-label': 'Anderes Rezept für diesen Tag', title: 'Tauschen', onclick: () => planTauschen(i) }, '↻')));
+    });
+    zeigePlanEinkauf(essen.concat(frueh));
+  }
+
+  // Einkaufsliste der Woche: je Zutat einmal, nach Markt gruppiert
+  function planListe(rezepte) {
+    const pro = new Map();
+    for (const b of rezepte) for (const d of b.details) {
+      if (Z[d.key]?.vorrat) continue;
+      const e = pro.get(d.key) || { key: d.key, mengen: [], ang: d.ang, ersatz: d.ersatz, grund: d.grund };
+      if (d.menge) e.mengen.push(d.menge);
+      pro.set(d.key, e);
+    }
+    // Möglichst wenige Märkte: immer den Markt nehmen, der die meisten noch offenen Zutaten hat
+    const offen = new Set([...pro.values()].filter(e => e.ang.length && !e.grund).map(e => e.key));
+    const gewaehlteMaerkte = new Set();
+    while (offen.size) {
+      const zaehl = new Map();
+      for (const k of offen) for (const m of new Set(pro.get(k).ang.map(a => a.markt))) zaehl.set(m, (zaehl.get(m) || 0) + 1);
+      const [markt] = [...zaehl.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de'))[0];
+      gewaehlteMaerkte.add(markt);
+      for (const k of [...offen]) {
+        const e = pro.get(k), hier = e.ang.filter(a => a.markt === markt);
+        if (hier.length) { e.ang = hier; offen.delete(k); }   // innerhalb des Markts ist das günstigste vorn
+      }
+    }
+    // Grundzutaten nur mitnehmen, wenn ein ohnehin besuchter Markt sie im Angebot hat
+    for (const e of pro.values()) if (e.grund) e.ang = e.ang.filter(a => gewaehlteMaerkte.has(a.markt));
+    const gruppen = new Map();
+    for (const e of pro.values()) {
+      const g = e.ang.length ? e.ang[0].markt : e.grund ? 'Grundzutaten – schau, ob noch da' : 'Sonst noch besorgen';
+      if (!gruppen.has(g)) gruppen.set(g, []);
+      gruppen.get(g).push(e);
+    }
+    const reihenfolge = [...gruppen.keys()].sort((a, b) => (a.startsWith('Grund') || a.startsWith('Sonst')) - (b.startsWith('Grund') || b.startsWith('Sonst')) || a.localeCompare(b, 'de'));
+    const summe = [...pro.values()].reduce((s, e) => s + (e.ang[0]?.preis || 0), 0);
+    return { gruppen: reihenfolge.map(g => [g, gruppen.get(g)]), summe };
+  }
+
+  function zeigePlanEinkauf(rezepte) {
+    const { gruppen, summe } = planListe(rezepte);
+    const ek = $('#plan-einkauf');
+    ek.hidden = false;
+    $('#plan-einkauf-liste').replaceChildren(...gruppen.map(([g, l]) => h('div', { class: 'ek-gruppe' },
+      h('h3', null, g),
+      h('ul', { class: 'liste' }, l.map(e => h('li', null,
+        h('span', null, zName(e.key), e.mengen.length ? h('small', { class: 'leise' }, ' · ' + e.mengen.join(' + ')) : null),
+        h('span', { class: 'leise' }, e.ang[0] ? euro(e.ang[0].preis) : '')))))));
+    $('#plan-summe').textContent = summe ? `Angebote zusammen ca. ${euro(summe)} (je Packung einmal gerechnet)` : '';
+  }
+
+  async function planTeilen() {
+    if (!S.plan) return;
+    const alle = new Map(REZEPTE.concat(S.kiRezepte).map(r => [r.id, r]));
+    const essen = S.plan.essen.map(id => alle.get(id)).filter(Boolean);
+    const frueh = (S.plan.frueh || []).map(id => alle.get(id)).filter(Boolean);
+    const start = new Date(S.plan.start + 'T00:00:00');
+    const tage = essen.map((r, i) => { const t = new Date(start); t.setDate(t.getDate() + i); return `${kurzDatum(t)}: ${r.name}`; });
+    const { gruppen } = planListe(essen.concat(frueh).map(bewerten));
+    const liste = gruppen.map(([g, l]) => `\n${g}:\n` + l.map(e => `• ${zName(e.key)}${e.mengen.length ? ' (' + e.mengen.join(' + ') + ')' : ''}${e.ang[0]?.preis != null ? ' – ' + euro(e.ang[0].preis) : ''}`).join('\n')).join('\n');
+    const text = `Essensplan\n${tage.join('\n')}${frueh.length ? '\nFrühstück im Wechsel: ' + frueh.map(r => r.name).join(' / ') : ''}\n\nEinkaufsliste:${liste}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Essensplan', text });
+      else { await kopieren(text); $('#plan-summe').textContent = 'Plan und Einkaufsliste kopiert.'; }
+    } catch { /* abgebrochen */ }
+  }
 
   // ---------------------------------------------------------- Reiter & Verlauf
   let TAB = 'rezepte';
@@ -740,7 +930,12 @@ ${wunschText}`;
     });
     $('#foto').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) fotoAuslesen(f); e.target.value = ''; });
     $('#ki-los').addEventListener('click', kiRezept);
-    $('#laden').addEventListener('change', e => { S.laden = e.target.value || null; LS.set('laden', S.laden); zeigeRezepte(); });
+    $('#plan-los').addEventListener('click', planErstellen);
+    $('#plan-laden').addEventListener('change', e => { S.laden = e.target.value || null; LS.set('laden', S.laden); zeigeLaden(); zeigeRezepte(); zeigePlan(); });
+    $('#plan-teilen').addEventListener('click', planTeilen);
+    for (const c of document.querySelectorAll('[data-plantage]')) c.addEventListener('click', () => { LS.set('planOpt', { ...PLAN_OPT(), tage: +c.dataset.plantage }); zeigePlan(); });
+    $('[data-planfrueh]').addEventListener('click', () => { const o = PLAN_OPT(); LS.set('planOpt', { ...o, fruehstueck: !o.fruehstueck }); zeigePlan(); });
+    $('#laden').addEventListener('change', e => { S.laden = e.target.value || null; LS.set('laden', S.laden); zeigeLaden(); zeigeRezepte(); zeigePlan(); });
     $('#app-oeffnen').addEventListener('click', () => anClaude('oeffnen'));
     $('#app-teilen').addEventListener('click', () => anClaude(navigator.share ? 'teilen' : 'kopieren'));
     $('#app-kopieren').addEventListener('click', () => anClaude('kopieren'));

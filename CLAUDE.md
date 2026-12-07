@@ -20,6 +20,10 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - Nicht als „fehlt“ zählen: Vorrat (Gewürze, Öl …), `GRUND` (Zwiebel, Knoblauch, Kräuter, Zitrone, Chili, Ingwer) und Kleinstmengen (EL/TL/Prise …) ab der 4. Zutat.
 - Design: frische Palette (Blattgrün/Limette/Tomate/Zitrone), Kontraste ≥ 4,5 gemessen; Kartenfarbe oben je Kategorie.
 
+## Wochenplan (Reiter „Woche“)
+- `planErstellen`: gierige Auswahl aus Haupt-Kategorien (5/7 Tage, optional 2 Frühstücke im Wechsel), Punkte = Gesamtwert − fehlende Zutaten + Zutaten-Wiederverwendung − gleiche Hauptzutat − >2 Suppen − >3 Fleischtage − 1 je zusätzlichem Markt (nur bei „Alle Märkte“). Gemessen: 2–3 Märkte, 7/7 komplett (veggie/fleisch).
+- Einkaufsliste: Zutaten zusammengefasst, Märkte per Mengenüberdeckung gebündelt, Grundzutaten nur bei ohnehin besuchten Märkten. Plan in `mk.plan`, Optionen `mk.planOpt`; „↻“ tauscht einen Tag.
+
 ## Handy (iPhone + Android, PWA)
 - Icons: `icon.svg` (rund) → icon-192/512; `icon-maskable.svg` (randlos) → icon-maskable-512 (Android) + apple-touch-icon.png 180 (iPhone). Mit `rsvg-convert` neu erzeugen.
 - Zurück-Taste: Rezept-Dialog und Reiter legen Verlaufseinträge an (`zeigeTab`, popstate) – Zurück schließt erst den Dialog, dann → Rezepte, dann App verlassen.

@@ -196,3 +196,26 @@ main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14
   .ernaehrung button { padding: 6px 10px; font-size: .85rem; }
   .naehr { gap: 4px; } .naehr div { font-size: .68rem; }
 }
+
+/* Wochenplan */
+.plan-tag { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; background: var(--karte);
+  border: 1px solid var(--linie); border-left: 5px solid var(--limette); border-radius: var(--radius); padding: 10px 10px 10px 12px; margin: 8px 0; box-shadow: var(--schatten); }
+.plan-tag.vorbei { opacity: .55; }
+.plan-datum { display: grid; text-align: center; font-size: .78rem; color: var(--leise); line-height: 1.2; }
+.plan-datum b { font-size: 1.05rem; color: var(--gruen-dunkel); }
+@media (prefers-color-scheme: dark) { .plan-datum b { color: var(--gruen); } }
+.plan-essen { display: grid; gap: 4px; min-width: 0; }
+.plan-rezept, .plan-frueh { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; display: grid; gap: 2px; }
+.plan-name { font-weight: 700; }
+.plan-frueh { font-size: .85rem; color: var(--leise); display: block; }
+.plan-rezept .fehlt, .plan-rezept .komplett { font-size: .8rem; }
+.tauschen { border: 0; background: var(--gruen-hell); color: var(--gruen-dunkel); width: 40px; height: 40px; border-radius: 999px; font-size: 1.2rem; cursor: pointer; flex: none; }
+@media (prefers-color-scheme: dark) { .tauschen { color: var(--gruen); } }
+.ek-gruppe h3 { font-size: .95rem; margin: 12px 0 0; color: var(--gruen-dunkel); }
+@media (prefers-color-scheme: dark) { .ek-gruppe h3 { color: var(--gruen); } }
+.ek-gruppe .liste li small { font-size: .8rem; }
+.leiste button { min-width: 0; padding: 4px 6px; flex: 1; }
+#plan-laden { font-weight: 600; border: 2px solid var(--limette); margin: 6px 0 8px; }
+.plan-optionen { margin-bottom: 4px; }
+.ek-gruppe .liste li > span:last-child { white-space: nowrap; flex: none; }
+.leiste button { font-size: clamp(.6rem, 2.75vw, .72rem); padding: 4px 2px; }

@@ -53,6 +53,28 @@
     <div id="rezept-liste" class="karten"></div>
   </section>
 
+  <!-- ============ WOCHENPLAN -->
+  <section id="tab-woche" class="tab" aria-label="Wochenplan" hidden>
+    <div class="kasten">
+      <h2>Essensplan für die Woche</h2>
+      <p class="leise">Aus den aktuellen Angeboten – passend zu deiner Ernährung und deinen Schwerpunkten.</p>
+      <select id="plan-laden" aria-label="Einkaufen bei"></select>
+      <div class="chips plan-optionen">
+        <button type="button" class="chip" data-plantage="5">5 Tage</button>
+        <button type="button" class="chip" data-plantage="7">7 Tage</button>
+        <button type="button" class="chip" data-planfrueh="1">+ Frühstück</button>
+      </div>
+      <button id="plan-los" type="button" class="knopf">✦ Wochenplan erstellen</button>
+    </div>
+    <div id="plan-liste"></div>
+    <div class="kasten" id="plan-einkauf" hidden>
+      <h2>🛒 Einkaufsliste für die Woche</h2>
+      <div id="plan-einkauf-liste"></div>
+      <p id="plan-summe" class="leise"></p>
+      <button id="plan-teilen" type="button" class="knopf">Plan &amp; Liste teilen</button>
+    </div>
+  </section>
+
   <!-- ============ ANGEBOTE -->
   <section id="tab-angebote" class="tab" aria-label="Angebote" hidden>
     <div class="filterleiste">
@@ -149,6 +171,7 @@
 
 <nav class="leiste" aria-label="Bereiche">
   <button type="button" data-tab="rezepte" class="aktiv"><span>🍲</span>Rezepte</button>
+  <button type="button" data-tab="woche"><span>📅</span>Woche</button>
   <button type="button" data-tab="angebote"><span>🏷️</span>Angebote</button>
   <button type="button" data-tab="ki"><span>✦</span>KI-Koch</button>
   <button type="button" data-tab="einst"><span>⚙️</span>Einstellungen</button>
