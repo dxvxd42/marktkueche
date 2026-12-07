@@ -619,7 +619,8 @@ ${wunschText}`;
         S.maerkte = aktiv.length === liste.length ? null : aktiv;
         LS.set('maerkte', S.maerkte); alles();
       } });
-      box.append(h('label', null, cb, m, vorhanden.has(m) ? null : h('small', { class: 'leise' }, ' (nur Handeingabe)')));
+      box.append(h('label', { class: vorhanden.has(m) ? null : 'ohne-daten' }, cb,
+        h('span', { class: 'markt-name' }, m, vorhanden.has(m) ? null : h('small', null, 'nur Handeingabe'))));
     }
     const sel = $('#ea-markt');
     sel.replaceChildren(...liste.map(m => h('option', null, m)));

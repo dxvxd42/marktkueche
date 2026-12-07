@@ -114,7 +114,12 @@ input[type="search"], input:not([type]), input[type="password"], input[type="dat
 .formular label, label.block { display: grid; gap: 4px; font-size: .85rem; color: var(--leise); margin: 8px 0; }
 .foto-zeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
-.raster label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--linie); border-radius: 10px; cursor: pointer; }
+.raster label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 12px; cursor: pointer; min-height: 52px; background: var(--karte); }
+.raster label:has(input:checked) { border-color: var(--limette); background: var(--gruen-hell); }
+.raster input[type="checkbox"] { accent-color: var(--gruen); width: 18px; height: 18px; flex: none; margin: 0; }
+.markt-name { display: grid; min-width: 0; line-height: 1.2; font-weight: 600; }
+.markt-name small { font-size: .74rem; font-weight: 400; color: var(--leise); }
+.schalter input { accent-color: var(--gruen); width: 18px; height: 18px; flex: none; }
 
 .liste { list-style: none; padding: 0; margin: 8px 0 0; }
 .liste li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--linie); font-size: .92rem; }
