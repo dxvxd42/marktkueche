@@ -161,10 +161,14 @@ def _wochenende():
     return sa.replace(hour=23, minute=59, second=0, microsecond=0).isoformat()
 
 
-def _quelle(name, fn, alt_liste, quellen, angebote, markt_setzen=None):
+def _quelle(name, fn, alt_liste, quellen, angebote, markt_setzen=None, leer_ok=None):
     """Eine Quelle ausführen; bei Fehler die letzten bekannten Angebote behalten."""
     try:
         liste = fn()
+        if not liste and leer_ok and leer_ok():
+            quellen.append({"name": name, "ok": True, "anzahl": 0, "hinweis": leer_ok()})
+            print(f"– {name}: {leer_ok()}")
+            return True
         if not liste:
             raise RuntimeError("keine Angebote gefunden")
         if markt_setzen:
@@ -254,7 +258,12 @@ def main():
             st_box.update(st)
             print(f"  Prospekte: {st}")
             return a
-        _quelle(f"Prospekte ({len(seiten)} Seiten gefunden)", pr, alt_nach_quelle.get("Prospekt"), quellen, angebote)
+        def pausiert():
+            if st_box and not st_box.get("claude") and st_box.get("nur_ocr_ausgeblendet") is not None:
+                return "pausiert – ohne Claude (API-Guthaben/Schlüssel) nur Texterkennung, ausgeblendet"
+            return None
+        _quelle(f"Prospekte ({len(seiten)} Seiten gefunden)", pr, alt_nach_quelle.get("Prospekt"), quellen, angebote,
+                leer_ok=pausiert)
         if st_box:
             quellen[-1]["statistik"] = st_box
 

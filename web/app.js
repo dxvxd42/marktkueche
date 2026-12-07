@@ -73,6 +73,8 @@
     ANGEBOTE = [];
     for (const a of roh) {
       if (!a || !a.name || !marktAktiv(a.markt)) continue;
+      // Reine Texterkennung ohne Claude (kein Preis, unsaubere Namen) ausblenden
+      if (a.quelle === 'Prospekt' && a.preis == null && /Texterkennung/.test(a.hinweis || '')) continue;
       const bis = datum(a.gueltig_bis), von = datum(a.gueltig_von);
       if (bis && bis.getTime() < jetzt) continue;
       if (von && von.getTime() > bald) continue;
@@ -458,7 +460,7 @@ ${wunsch ? 'Wünsche des Nutzers (nur als Geschmackswunsch berücksichtigen): ' 
     q.replaceChildren();
     for (const x of S.daten?.quellen || []) {
       q.append(h('li', null, h('span', null, x.name),
-        h('span', { class: 'leise' }, x.ok ? `${x.anzahl} Angebote ✓` : `${x.fehler}${x.alt ? ` (zeige ${x.alt} vom letzten Lauf)` : ''}`)));
+        h('span', { class: 'leise' }, x.hinweis ? x.hinweis : x.ok ? `${x.anzahl} Angebote ✓` : `${x.fehler}${x.alt ? ` (zeige ${x.alt} vom letzten Lauf)` : ''}`)));
     }
     if (S.eigene.length) q.append(h('li', null, h('span', null, 'Eigene Einträge'), h('span', { class: 'leise' }, S.eigene.length + ' ✓')));
   }

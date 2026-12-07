@@ -7,7 +7,7 @@ Kommunikation mit dem Nutzer auf Deutsch.
 ## Aufbau
 - `holen/angebote_holen.py` – Abrufprogramm (Python, nur Standardbibliothek; `anthropic` optional für Prospekte).
   Quellen: Penny + Aldi Nord + Alnatura (eigene Websites), `kaufda.py` (öffentliche kaufDA-Suche, regional, je Begriff aus `begriffe.py`),
-  `prospekte.py` (Prospektseiten, die kaufDA zu den Begriffen nennt: Tesseract-OCR siebt vor, Claude Haiku 5.5 liest Preise; Cache `prospekt_cache.json`).
+  `prospekte.py` (Prospektseiten, die kaufDA zu den Begriffen nennt: Tesseract-OCR siebt vor, Claude Haiku 5.5 liest Preise; Cache `prospekt_cache.json`). Ohne Claude werden reine OCR-Namen NICHT ausgegeben (nur gecacht), Quelle meldet „pausiert“.
   Einstellungen in `holen/einstellungen.json`. Schreibt `web/angebote.json`.
 - `web/` – die App ohne Build-Schritt: `index.html`, `app.js`, `zutaten.js` (Wörterbuch Angebot→Zutat), `rezepte.js` (vegan/vegetarisch),
   `rezepte-fleisch.js`, `naehrwerte.js` ([Fett, Ballaststoffe]; KH wird errechnet), `sw.js`, `manifest.webmanifest`.

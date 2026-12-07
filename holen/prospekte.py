@@ -232,6 +232,11 @@ def sichten(seiten, cache_pfad, modell, max_seiten, log=print):
                     continue
                 eintrag["gueltig_bis"] = s["gueltig_bis"]
                 cache[key] = eintrag
+            # Reine OCR-Namen (ohne Claude) sind zu unsauber und ohne Preis: nicht
+            # ausgeben, nur im Cache merken – sie werden mit Schlüssel neu gelesen
+            if eintrag.get("art") == "ocr":
+                st["nur_ocr_ausgeblendet"] = st.get("nur_ocr_ausgeblendet", 0) + 1
+                continue
             for a in eintrag.get("angebote", []):
                 angebote.append({**a, "markt": s["markt"], "quelle": "Prospekt",
                                  "seite": s["seite"], "gueltig_von": s["gueltig_von"],
