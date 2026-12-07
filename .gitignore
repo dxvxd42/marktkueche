@@ -5,3 +5,5 @@ holen/prospekt_cache.json
 holen/tessdata/
 __pycache__/
 *.pyc
+.venv/
+test-ergebnisse/

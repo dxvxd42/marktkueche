@@ -32,6 +32,8 @@ NAHRUNG = [
     "couscous", "bulgur", "brot", "nuss", "nuesse", "mandel", "cashew", "joghurt", "skyr", "quark",
     "kaese", "feta", "mozzarella", "gouda", "parmesan", "eier", "milch", "butter", "haferdrink",
     "kokosmilch", "oel", "ingwer", "knoblauch", "mais", "sellerie", "fenchel", "rote bete", "kraeuter",
+    "haehnchen", "puten", "rind", "schwein", "hackfleisch", "gulasch", "steak", "filet", "lachs", "fisch",
+    "garnele", "fleisch",
 ]
 
 SCHEMA = {

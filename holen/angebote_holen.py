@@ -17,7 +17,8 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
@@ -150,6 +151,16 @@ QUELLEN = [
 ]
 
 
+ALT_MAX_TAGE = 7  # Ersatzdaten einer ausgefallenen Quelle höchstens so lange behalten
+
+
+def _wochenende():
+    """Samstag dieser Woche, 23:59 Uhr deutscher Zeit (Wochenangebote enden samstags)."""
+    jetzt = datetime.now(ZoneInfo("Europe/Berlin"))
+    sa = jetzt + timedelta(days=(5 - jetzt.weekday()) % 7)
+    return sa.replace(hour=23, minute=59, second=0, microsecond=0).isoformat()
+
+
 def _quelle(name, fn, alt_liste, quellen, angebote, markt_setzen=None):
     """Eine Quelle ausführen; bei Fehler die letzten bekannten Angebote behalten."""
     try:
@@ -160,6 +171,13 @@ def _quelle(name, fn, alt_liste, quellen, angebote, markt_setzen=None):
             for a in liste:
                 a.setdefault("markt", markt_setzen)
                 a.setdefault("quelle", "Website")
+        # Websites ohne Datum: als Wochenangebot bis Samstag werten, damit
+        # nichts Undatiertes liegen bleibt
+        bis = _wochenende()
+        for a in liste:
+            if not a.get("gueltig_bis"):
+                a["gueltig_bis"] = bis
+                a["bis_geschaetzt"] = True
         angebote += liste
         quellen.append({"name": name, "ok": True, "anzahl": len(liste)})
         print(f"✓ {name}: {len(liste)} Angebote")
@@ -196,7 +214,14 @@ def main():
         except ValueError:
             alt = {}
     alt_nach_quelle = {}
-    for a in alt.get("angebote", []):
+    # Ist die alte Datei zu alt, taugt sie nicht mehr als Ersatz
+    alt_stand = None
+    try:
+        alt_stand = datetime.fromisoformat(alt.get("stand", ""))
+    except ValueError:
+        pass
+    alt_frisch = alt_stand is not None and datetime.now(timezone.utc) - alt_stand < timedelta(days=ALT_MAX_TAGE)
+    for a in alt.get("angebote", []) if alt_frisch else []:
         q = a.get("quelle") or "Website"
         key = f"Website:{a.get('markt')}" if q == "Website" else q
         alt_nach_quelle.setdefault(key, []).append(a)
@@ -252,7 +277,7 @@ def main():
         return 1
     ziel.parent.mkdir(parents=True, exist_ok=True)
     tmp = ziel.with_suffix(".tmp")
-    tmp.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(daten, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(ziel)
     print(f"→ {ziel} ({len(angebote)} Angebote)")
     return 0
