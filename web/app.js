@@ -306,46 +306,173 @@
   }
 
   // ---------------------------------------------------------- Darstellung: Angebote
-  function angebotZeile(a) {
+  const WARENGRUPPEN = [
+    { id: 'gemuese', name: 'Obst & Gemüse', icon: '🥦' },
+    { id: 'milch', name: 'Milch, Käse & Eier', icon: '🧀' },
+    { id: 'fleisch', name: 'Fleisch & Fisch', icon: '🍗' },
+    { id: 'pflanzlich', name: 'Tofu & Hülsenfrüchte', icon: '🌱' },
+    { id: 'beilagen', name: 'Brot, Nudeln & Reis', icon: '🍝' },
+    { id: 'vorrat', name: 'Vorrat & Konserven', icon: '🥫' },
+    { id: 'fertig', name: 'Fertiges & TK', icon: '🍕' },
+    { id: 'suess', name: 'Süßes & Snacks', icon: '🍫' },
+    { id: 'getraenke', name: 'Getränke', icon: '🥤' },
+    { id: 'sonst', name: 'Non-Food & Sonstiges', icon: '🛍️' },
+  ];
+  const WG = Object.fromEntries(WARENGRUPPEN.map(g => [g.id, g]));
+  // Reihenfolge zählt: Nicht-Lebensmittel zuerst, Fertiges/Süßes vor Fleisch/Milch („Salamipizza“, „Milchschokolade“),
+  // Fleisch vor Getränken („Schweinerouladen“ enthält „wein“). Wörter mit Leerzeichen gelten nur am Wortanfang/-ende.
+  const WG_WOERTER = [
+    ['sonst', ['hund', 'katze', 'vogel', 'tiernahrung', 'haustier', 'persil', 'finish ', 'spiel', ' set ', 'kerze', 'folie', 'dusch', 'shampoo', 'steckdose', 'frischhalte', 'koffer', ' bit ', 'bohrer', 'hyazinth', 'little live pets', 'weihnachtsstern', 'pflanze ', 'tempo ', 'taschentuch', 'toilettenpapier', 'kuechenrolle', 'waschmittel', 'spuelmittel', 'reiniger', 'zahnpasta', 'deo ', 'windel', ' topf ', 'blumenstrauss', 'rosen ', 'vogelfutter']],
+    ['fertig', ['pizza', 'fertiggericht', 'lasagne', ' burger', 'pommes', 'kroketten', 'nugget', 'doener', 'big box', 'eintopf', 'baguette', 'flammkuchen', 'maultasche', 'frikadelle', 'sandwich', 'curry king', 'terrine', 'gemuesepfanne', 'frosta', 'chicken wings', 'blaetterteig', 'ravioli', 'bowl', 'suppe ', 'reibekuchen', 'roesti', 'knusperdinos', 'ramen', 'risotto', 'knoedel']],
+    ['suess', ['schoko', 'praline', 'rocher', 'ferrero', 'yogurette', 'choceur', 'choco', 'keks', 'gebaeck', 'lebkuchen', 'stollen', 'spekulatius', 'dominostein', 'marzipan', 'bonbon', 'gummi', 'riegel', 'chips', 'flips', 'locken', 'pringles', 'cracker', 'salzstangen', 'popcorn', 'knabber', ' eis ', 'eiscreme', 'kuchen', 'waffel', 'muffin', 'donut', 'nougat', 'nutella', 'dessert', 'pudding', 'milchreis', 'lakritz', 'kinder ', 'milka', 'ritter sport', 'haribo', 'lindt', 'merci', 'toffifee', 'raffaello', 'coppenrath', 'rotwein creme', ' dip', 'torte ', 'kitkat', 'lion ', 'maltesers', 'm&m', 'knoppers', 'magnum', 'eisrolle', 'eiskonfekt', 'tiramisu', 'macaron', ' cake', 'zimtschnecke', 'plaetzchen', 'crunchies', 'bienenstich', 'berliner', 'doritos', 'nachos', 'bugles', 'saltletts', 'tuc ', 'naturals', 'wikinger', 'mousse', 'creme brulee', 'marmorette', 'airwaves', 'kaugummi', 'fruchtkomposition', 'backmischung', 'pick up', 'froop', 'monte ', 'almighurt', 'yopro']],
+    ['fleisch', ['fleisch', 'wurst', 'wuerst', 'salami', 'schinken', 'speck', 'haehnchen', 'chicken', 'huhn', 'pute', 'rind', 'schwein', 'hack', 'gulasch', 'schnitzel', 'steak', 'braten', 'kotelett', 'roulade', 'lachs', 'fisch', 'thunfisch', 'garnele', 'forelle', 'hering', 'matjes', 'gans', 'gaense', 'wildspezial', 'wildschwein', 'hirsch', 'reh ', 'filet', 'kassler', 'aufschnitt', 'mett', 'gefluegel', 'meeresfruecht', 'kabanos', 'chorizo', 'wiener', 'carpaccio', 'roastbeef', 'surimi', 'kalb', 'lamm', 'jungbulle', 'keule', ' ente ', 'ente ', 'leberkaes', 'kaninchen', 'prosciutto', 'serrano', 'pate ', 'pates', 'muschel', 'herta', 'stickado', 'krabben']],
+    ['getraenke', ['getraenk', 'saft ', 'saefte', 'nektar', 'limo', 'cola', 'bier', 'rotwein', 'weisswein', 'rose wein', ' wein ', 'riesling', 'merlot', 'rioja', 'reserva', 'sekt', 'prosecco', 'aperitivo', 'martini', 'bacardi', 'likoer', 'vodka', 'wodka', 'whisk', ' rum ', ' gin ', 'schnaps', 'energy', 'powerade', 'eistee', 'kaffee', 'caffe', 'crema', 'espresso', 'jacobs', 'dallmayr', ' tee ', 'tee xxl', 'smoothie', 'gluehwein', 'punsch', 'spirituose', 'schorle', 'shot', 'capri sun', 'spritz', 'bacard', 'aperol', 'astra ', 'bombay', 'corona', 'freixenet', 'havana', 'burgunder', 'lipton', 'mezzo mix', 'nescafe', 'pepsi', 'veltins', 'juicy', 'sirup', 'teekanne', 'magico', 'nesquik', 'wasser ']],
+    ['milch', ['milch', 'kaese', 'joghurt', 'quark', 'skyr', 'sahne', 'butter', 'streichzart', 'schmand', 'creme fraiche', 'sour cream', 'mozzarella', 'gouda', 'feta', 'parmesan', 'camembert', 'brie ', 'raclette', 'frischkaese', 'eier', ' ei ', 'kefir', 'margarine', 'rama ', 'halloumi', 'grana padano', 'emmentaler', 'cheddar', 'mascarpone', 'ricotta', 'kaergarden', 'kaerg', 'laetta', 'streichfein', 'cremissima', 'creme ', 'limburger', 'babybel', 'bergader', 'brunch']],
+    ['pflanzlich', ['tofu', 'tempeh', 'seitan', 'vegan', 'veggie', 'linsen', 'bohnen', 'kichererbse', 'erbsen', 'haferdrink', 'hafer drink', 'sojadrink', 'pflanzendrink', 'pflanzlich']],
+    ['vorrat', ['preiselbeer', 'oel ', 'olivenoel', 'rapsoel', 'essig', 'gewuerz', 'salz', 'pfeffer', 'senf', 'ketchup', 'mayo', 'ranch', 'sauce', 'sosse', 'binder', 'pesto', 'bruehe', 'konserve', 'honig', 'marmelade', 'konfituere', ' mus ', 'pflaumenmus', 'aufstrich', 'nuss', 'nuesse', 'mandel', 'studentenfutter', 'kerne', 'saaten', 'passiert', 'polpa', 'tomatenmark', 'oliven', 'backzutat', 'hefe', 'mehl', 'zucker', 'balsamico', 'cornichon', 'bouillon', 'meerrettich', 'natron', 'pistazie']],
+    ['gemuese', ['obst', 'gemuese', 'fruechte', 'apfel', 'aepfel', 'birne', 'banane', 'orange', 'mandarine', 'clementine', 'zitrone', 'limette', 'traube', 'beere', 'kiwi', 'mango', 'ananas', 'melone', 'avocado', 'pomelo', 'grapefruit', 'tomate', 'gurke', 'paprika', 'salat', 'kohl', 'kartoffel', 'drilling', 'zwiebel', 'moehre', 'karotte', 'lauch', 'porree', 'pilz', 'champignon', 'brokkoli', 'zucchini', 'spinat', 'kuerbis', 'knoblauch', 'ingwer', 'radieschen', 'fenchel', 'sellerie', 'rucola', 'kraeuter', 'feige', 'dattel', 'granatapfel', 'aubergine', 'mais', 'trueffel', 'spargel', 'artischo']],
+    ['beilagen', ['brot', 'broetchen', 'toast', 'nudel', 'pasta', 'spaghetti', 'penne', 'fusilli', 'tortellini', 'tortelloni', 'gnocchi', 'spaetzle', 'reis', 'couscous', 'bulgur', 'quinoa', 'hafer', 'muesli', 'granola', 'cornflakes', 'tortilla', 'teigwaren', 'backwaren', 'knaeckebrot', 'wraps', 'croissant', 'laugen', 'baguette', 'ciabatt']],
+  ];
+  const VEG = ['vegan', 'veggie', 'vegetar', 'tofu', 'tempeh', 'seitan'];
+  const KAT_GRUPPE = { 'gemuese': 'gemuese', 'obst': 'gemuese', 'pilze': 'gemuese', 'milchprodukte': 'milch', 'kaese': 'milch', 'fleisch': 'fleisch', 'fisch': 'fleisch',
+    'wurstwaren': 'fleisch', 'beilagen': 'beilagen', 'backwaren': 'beilagen', 'muesli': 'beilagen', 'knabberzeug': 'suess', 'suessigkeiten': 'suess', 'dessert': 'suess',
+    'konserven': 'vorrat', 'backzutaten': 'vorrat', 'wuerzmittel': 'vorrat', 'oel essig salatdressig': 'vorrat', 'fertiggerichte': 'fertig',
+    'vegane lebensmittel': 'pflanzlich', 'getraenke': 'getraenke' };
+  function warengruppe(a) {
+    if (a._wg) return a._wg;
+    const n = norm((a.marke || '') + ' ' + a.name);
+    const kat = String(a.kategorie || '').split('›').map(t => norm(t).trim());
+    const wort = ids => { for (const [id, w] of WG_WOERTER) if (ids.includes(id) && w.some(x => n.includes(x))) return id; return null; };
+    // 1. Eindeutige Wörter im Namen (Nicht-Lebensmittel, Fertiges, Süßes) schlagen alles andere
+    let g = wort(['sonst', 'fertig', 'suess']) || (VEG.some(x => n.includes(x)) ? 'pflanzlich' : null) || wort(['fleisch']);
+    // 2. Zutat aus dem Wörterbuch  3. Kategorie von kaufDA  4. übrige Wörter
+    if (!g && a.keys.length) g = Z[a.keys[0]]?.gruppe;
+    if (!g && kat[0]) g = kat.some(t => /nuss|nuesse|kerne/.test(t)) ? 'vorrat' : KAT_GRUPPE[kat[0]] || null;
+    if (!g) g = wort(WG_WOERTER.map(x => x[0]));
+    return (a._wg = g || 'sonst');
+  }
+  function rabattProzent(a) {
+    const m = /(\d+)\s*%/.exec(a.rabatt || '');
+    if (m) return +m[1];
+    return a.uvp && a.preis != null && a.uvp > a.preis ? Math.round((1 - a.preis / a.uvp) * 100) : 0;
+  }
+
+  const AF_START = { markt: '', gruppe: '', sort: 'gruppe', nurRabatt: false, nurBald: false };
+  S.af = { ...AF_START, ...LS.get('angebotFilter', {}) };
+  const offen = new Set();      // Gruppen mit „alle zeigen“
+  const geschlossen = new Set(); // zugeklappte Gruppen
+
+  function angebotZeile(a, ohneMarkt) {
     const zeit = a._bis ? 'bis ' + kurzDatum(a._bis) : '';
     const ab = a._von && a._von.getTime() > Date.now() ? 'ab ' + kurzDatum(a._von) : '';
+    const rb = rabattProzent(a);
     return h('div', { class: 'angebot' },
-      h('span', null, h('span', { class: 'markt' }, a.markt), ' · ', (a.marke ? a.marke + ' ' : '') + a.name),
+      h('span', { class: 'a-name' }, (a.marke ? a.marke + ' ' : '') + a.name),
       h('span', { class: 'preis' }, a.preis != null ? euro(a.preis) : '–'),
-      h('span', { class: 'klein' }, [a.einheit, a.grundpreis, ab || zeit, a.hinweis,
-        a.quelle === 'Prospekt' ? 'aus Prospekt' + (a.seite ? ' S. ' + a.seite : '') : a.quelle === 'eigene' ? 'selbst eingetragen' : null]
-        .filter(Boolean).join(' · ')));
+      h('span', { class: 'klein' },
+        ohneMarkt ? null : h('span', { class: 'm-etikett' }, a.markt),
+        rb >= 5 ? h('span', { class: 'rabatt' }, '−' + rb + ' %') : null,
+        ab ? h('span', { class: 'bald' }, ab) : null,
+        a.uvp && a.uvp > (a.preis ?? 0) ? h('s', null, euro(a.uvp)) : null,
+        [a.einheit, a.grundpreis, ab ? null : zeit, a.hinweis,
+          a.quelle === 'Prospekt' ? 'aus Prospekt' + (a.seite ? ' S. ' + a.seite : '') : a.quelle === 'eigene' ? 'selbst eingetragen' : null]
+          .filter(Boolean).join(' · ')));
+  }
+
+  const rezeptKeys = a => a.keys.filter(k => (!Z[k]?.vorrat || Z[k]?.zeigen) && (S.ern === 'fleisch' || !Z[k]?.v || (S.ern === 'veggie' && Z[k].v === 1)));
+  // Grundmenge je Ansicht: „Für Rezepte“ = nur Angebote, die einer Zutat entsprechen und zur Ernährung passen
+  function angeboteBasis() {
+    const q = norm(S.aSuche).trim();
+    return ANGEBOTE.filter(a => {
+      if (S.ansicht === 'zutaten' && !rezeptKeys(a).length) return false;
+      if (q && !norm((a.marke || '') + ' ' + a.name + ' ' + (a.kategorie || '') + ' ' + a.keys.map(k => Z[k]?.name || '').join(' ')).includes(q)) return false;
+      return true;
+    });
   }
 
   function zeigeAngebote() {
     const box = $('#angebot-liste');
-    box.replaceChildren();
-    const q = S.aSuche.trim().toLowerCase();
-    if (S.ansicht === 'zutaten') {
-      const keys = Object.keys(PRO_ZUTAT)
-        .filter(k => !Z[k]?.vorrat || Z[k]?.zeigen)
-        .filter(k => S.ern === 'fleisch' || !Z[k]?.v || (S.ern === 'veggie' && Z[k].v === 1))
-        .filter(k => !q || (Z[k]?.name || k).toLowerCase().includes(q) || PRO_ZUTAT[k].some(a => a.name.toLowerCase().includes(q)))
-        .sort((a, b) => (Z[a]?.name || a).localeCompare(Z[b]?.name || b, 'de'));
-      if (!keys.length) { box.append(h('p', { class: 'leer' }, 'Keine passenden Angebote gefunden.')); return; }
-      for (const k of keys) {
-        const l = PRO_ZUTAT[k];
-        box.append(h('div', { class: 'gruppe' },
-          h('h3', null, Z[k]?.name || k, h('small', null, l.length + (l.length === 1 ? ' Angebot' : ' Angebote'))),
-          l.slice(0, 8).map(angebotZeile),
-          l.length > 8 ? h('p', { class: 'leise' }, `… und ${l.length - 8} weitere`) : null));
-      }
-    } else {
-      const l = ANGEBOTE
-        .filter(a => !q || ((a.marke || '') + ' ' + a.name + ' ' + (a.kategorie || '')).toLowerCase().includes(q))
-        .sort((a, b) => a.markt.localeCompare(b.markt, 'de') || a.name.localeCompare(b.name, 'de'));
-      box.append(h('p', { class: 'leise' }, `${l.length} Angebote`));
-      const gruppen = {};
-      for (const a of l) (gruppen[a.markt] ||= []).push(a);
-      for (const [m, as] of Object.entries(gruppen)) {
-        box.append(h('div', { class: 'gruppe' }, h('h3', null, m, h('small', null, as.length + ' Angebote')), as.slice(0, 300).map(angebotZeile)));
-      }
+    const f = S.af;
+    LS.set('angebotFilter', f);
+    const jetzt = Date.now();
+    const basis = angeboteBasis();
+    const passt = (a, ohne) => (ohne === 'markt' || !f.markt || a.markt === f.markt)
+      && (ohne === 'gruppe' || (f.gruppe ? warengruppe(a) === f.gruppe : warengruppe(a) !== 'sonst')) // Non-Food nur, wenn gewählt
+      && (!f.nurRabatt || rabattProzent(a) >= 5)
+      && (!f.nurBald || (a._von && a._von.getTime() > jetzt));
+
+    // Markt-Auswahl mit Anzahl (gezählt ohne den Markt-Filter selbst)
+    const maerkte = [...new Set(ANGEBOTE.map(a => a.markt))].sort((x, y) => x.localeCompare(y, 'de'));
+    if (f.markt && !maerkte.includes(f.markt)) f.markt = '';
+    const ms = $('#af-markt');
+    ms.replaceChildren(h('option', { value: '' }, `🛒 Alle Märkte (${basis.filter(a => passt(a, 'markt')).length})`),
+      ...maerkte.map(m => h('option', { value: m }, `🛒 ${m} (${basis.filter(a => a.markt === m && passt(a, 'markt')).length})`)));
+    ms.value = f.markt;
+    // Sortier-Auswahl neu aufbauen („Nach Zutat“ nur in der Rezept-Ansicht; iOS blendet versteckte Optionen nicht aus)
+    if (S.ansicht !== 'zutaten' && f.sort === 'zutat') f.sort = 'gruppe';
+    const so = $('#af-sort');
+    so.replaceChildren(...[['gruppe', 'Nach Warengruppe'], S.ansicht === 'zutaten' ? ['zutat', 'Nach Zutat'] : null, ['markt', 'Nach Markt'],
+      ['preis', 'Günstigste zuerst'], ['rabatt', 'Größter Rabatt']].filter(Boolean).map(([v, t]) => h('option', { value: v }, '↕ ' + t)));
+    so.value = f.sort;
+
+    // Warengruppen-Chips mit Anzahl; leere Gruppen ausblenden (außer der gewählten)
+    const gc = $('#af-gruppen');
+    const zahl = {};
+    for (const a of basis) if (passt(a, 'gruppe')) zahl[warengruppe(a)] = (zahl[warengruppe(a)] || 0) + 1;
+    const gesamt = Object.entries(zahl).reduce((s, [g, n]) => s + (g === 'sonst' ? 0 : n), 0);
+    gc.replaceChildren(
+      h('button', { type: 'button', class: 'chip' + (f.gruppe ? '' : ' aktiv'), 'aria-pressed': String(!f.gruppe), onclick: () => { f.gruppe = ''; zeigeAngebote(); } }, `Alle ${gesamt}`),
+      ...WARENGRUPPEN.filter(g => zahl[g.id] || f.gruppe === g.id).map(g =>
+        h('button', { type: 'button', class: 'chip' + (f.gruppe === g.id ? ' aktiv' : ''), 'aria-pressed': String(f.gruppe === g.id),
+          onclick: () => { f.gruppe = f.gruppe === g.id ? '' : g.id; zeigeAngebote(); } }, `${g.icon} ${g.name} `, h('small', null, zahl[g.id] || 0))));
+    for (const b of document.querySelectorAll('[data-af]')) {
+      b.classList.toggle('aktiv', !!f[b.dataset.af]); b.setAttribute('aria-pressed', String(!!f[b.dataset.af]));
     }
+
+    const l = basis.filter(a => passt(a));
+    const gefiltert = f.markt || f.gruppe || f.nurRabatt || f.nurBald || S.aSuche.trim();
+    $('#af-info').replaceChildren(
+      h('span', null, h('b', null, l.length), l.length === 1 ? ' Angebot' : ' Angebote'),
+      gefiltert ? h('button', { type: 'button', class: 'mini zurueck', onclick: () => {
+        S.af = { ...AF_START, sort: f.sort }; S.aSuche = ''; $('#angebot-suche').value = ''; offen.clear(); zeigeAngebote();
+      } }, 'Filter zurücksetzen') : '');
+
+    box.replaceChildren();
+    if (!l.length) { box.append(h('p', { class: 'leer' }, 'Keine passenden Angebote – Filter lockern oder zurücksetzen.')); return; }
+
+    const nachName = (x, y) => x.name.localeCompare(y.name, 'de');
+    const nachPreis = (x, y) => (x.preis ?? 999) - (y.preis ?? 999) || nachName(x, y);
+    if (f.sort === 'preis' || f.sort === 'rabatt') {
+      const sortiert = l.slice().sort(f.sort === 'preis' ? nachPreis : (x, y) => rabattProzent(y) - rabattProzent(x) || nachPreis(x, y));
+      box.append(gruppeBox('flach', null, null, sortiert, false, true));
+      return;
+    }
+    // Gruppiert: nach Warengruppe, Markt oder Zutat
+    const gruppen = new Map();
+    const schluessel = a => f.sort === 'markt' ? [a.markt] : f.sort === 'zutat' ? rezeptKeys(a) : [warengruppe(a)];
+    for (const a of l) for (const k of schluessel(a)) { if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(a); }
+    let eintraege = [...gruppen.entries()];
+    if (f.sort === 'gruppe') eintraege.sort((x, y) => WARENGRUPPEN.findIndex(g => g.id === x[0]) - WARENGRUPPEN.findIndex(g => g.id === y[0]));
+    else if (f.sort === 'zutat') eintraege.sort((x, y) => (Z[x[0]]?.name || x[0]).localeCompare(Z[y[0]]?.name || y[0], 'de'));
+    else eintraege.sort((x, y) => x[0].localeCompare(y[0], 'de'));
+    const titel = k => f.sort === 'gruppe' ? `${WG[k].icon} ${WG[k].name}` : f.sort === 'zutat' ? (Z[k]?.name || 'Ohne Zuordnung') : k;
+    const viele = eintraege.length > 1;
+    for (const [k, as] of eintraege) box.append(gruppeBox(f.sort + ':' + k, titel(k), as.length, as.sort(f.sort === 'zutat' ? nachPreis : nachName), viele, f.sort !== 'markt'));
+  }
+
+  // Eine Gruppe: einklappbar, lange Listen zunächst gekürzt
+  function gruppeBox(id, titel, anzahl, as, klappbar, mitMarkt) {
+    const GRENZE = titel ? 12 : 40;
+    const alle = offen.has(id);
+    const zeilen = (alle ? as : as.slice(0, GRENZE)).map(a => angebotZeile(a, !mitMarkt));
+    const mehr = !alle && as.length > GRENZE
+      ? h('button', { type: 'button', class: 'mehr-knopf', onclick: () => { offen.add(id); zeigeAngebote(); } }, `alle ${as.length} zeigen`)
+      : null;
+    if (!titel) return h('div', { class: 'gruppe' }, zeilen, mehr);
+    const kopf = h('summary', null, h('span', null, titel), h('small', null, anzahl + (anzahl === 1 ? ' Angebot' : ' Angebote')));
+    const d = h('details', { class: 'gruppe', open: !klappbar || !geschlossen.has(id) }, kopf, zeilen, mehr);
+    d.addEventListener('toggle', () => { d.open ? geschlossen.delete(id) : geschlossen.add(id); });
+    return d;
   }
 
   function zeigeEigene() {
@@ -921,9 +1048,12 @@ ${wunschText}`;
     $('#angebot-suche').addEventListener('input', e => { S.aSuche = e.target.value; zeigeAngebote(); });
     for (const b of document.querySelectorAll('[data-ansicht]')) b.addEventListener('click', () => {
       S.ansicht = b.dataset.ansicht;
-      for (const x of document.querySelectorAll('[data-ansicht]')) x.classList.toggle('aktiv', x === b);
+      for (const x of document.querySelectorAll('[data-ansicht]')) { x.classList.toggle('aktiv', x === b); x.setAttribute('aria-pressed', String(x === b)); }
       zeigeAngebote();
     });
+    $('#af-markt').addEventListener('change', e => { S.af.markt = e.target.value; zeigeAngebote(); });
+    $('#af-sort').addEventListener('change', e => { S.af.sort = e.target.value; zeigeAngebote(); });
+    for (const b of document.querySelectorAll('[data-af]')) b.addEventListener('click', () => { S.af[b.dataset.af] = !S.af[b.dataset.af]; zeigeAngebote(); });
     $('#form-angebot').addEventListener('submit', e => {
       e.preventDefault();
       const p = parseFloat($('#ea-preis').value.replace(',', '.'));

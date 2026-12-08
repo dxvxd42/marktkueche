@@ -79,10 +79,20 @@
   <section id="tab-angebote" class="tab" aria-label="Angebote" hidden>
     <div class="filterleiste">
       <input id="angebot-suche" type="search" placeholder="Angebote durchsuchen …" autocomplete="off">
-      <div class="chips">
-        <button type="button" class="chip aktiv" data-ansicht="zutaten">Passend für Rezepte</button>
-        <button type="button" class="chip" data-ansicht="alle">Alle Lebensmittel</button>
+      <div class="umschalter" role="group" aria-label="Ansicht">
+        <button type="button" class="aktiv" aria-pressed="true" data-ansicht="zutaten">Für Rezepte</button>
+        <button type="button" aria-pressed="false" data-ansicht="alle">Alle Lebensmittel</button>
       </div>
+      <div class="af-zeile">
+        <label><span class="unsichtbar">Markt</span><select id="af-markt"></select></label>
+        <label><span class="unsichtbar">Sortieren</span><select id="af-sort"></select></label>
+      </div>
+      <div class="chips" id="af-gruppen" role="group" aria-label="Warengruppe"></div>
+      <div class="chips" role="group" aria-label="Weitere Filter">
+        <button type="button" class="chip" data-af="nurRabatt">% Mit Rabatt</button>
+        <button type="button" class="chip" data-af="nurBald">🗓️ Startet bald</button>
+      </div>
+      <p id="af-info" class="af-info" aria-live="polite"></p>
     </div>
     <div id="angebot-liste"></div>
 

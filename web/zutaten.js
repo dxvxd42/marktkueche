@@ -201,5 +201,11 @@
     fisch: ['lachs'], lachs: ['fisch'], rind: [], schwein: ['pute'],
   };
 
+  // Warengruppe je Zutat (für die Filter im Angebote-Reiter): Abschnitte oben, je ab dem ersten Schlüssel
+  const ABSCHNITT = { kartoffel: 'gemuese', avocado: 'gemuese', kichererbsen: 'pflanzlich', haferflocken: 'beilagen', nuesse: 'vorrat',
+    pflanzendrink: 'pflanzlich', joghurt: 'milch', haehnchen: 'fleisch', oel: 'vorrat' };
+  let gr = 'gemuese';
+  for (const [key, z] of Object.entries(Z)) { gr = ABSCHNITT[key] || gr; z.gruppe = gr; }
+
   window.MKZutaten = { Z, norm, zuordnen, AUCH };
 })();
