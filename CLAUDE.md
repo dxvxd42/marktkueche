@@ -13,7 +13,7 @@ Kommunikation mit dem Nutzer auf Deutsch.
 
 ## Offen / nächste Schritte
 1. ✓ (07.12.) KI-Koch ohne API-Schlüssel automatisch über Claude-App, Schalter + „Prospekt-Foto“ nur mit Schlüssel sichtbar. App kann an Freundin/Kollegen geteilt werden (Link).
-2. **Neu gewünscht (für 08.12.):** Auswahl der Personenanzahl (Rezepte sind für 2 Portionen; Mengen/Einkaufsliste/Wochenplan umrechnen) und eine übersichtlichere Angebotsseite (Reiter „Angebote“).
+2. **Neu gewünscht (für 08.12.):** Auswahl der Personenanzahl (Rezepte sind für 2 Portionen; Mengen/Einkaufsliste/Wochenplan umrechnen) – offen. ✓ (08.12.) Angebote-Reiter mit Filtern (lokal getestet, Commit 9de5ebd, noch NICHT gepusht).
 3. Aldi-Nord-Fix wirkt (2. Lauf: Aldi 288, gesamt 910). Aber dessen Veröffentlichung schlug fehl („No artifacts named github-pages“ – laut Meldung GitHub-Störung, 1. Lauf mit gleichen Bausteinen ok). Prüfen, ob die folgenden Läufe veröffentlichen (`gh run list`); sonst Pages-Bausteine (upload-pages-artifact v3 → aktuell) angleichen.
 4. Handytest iPhone/Android (Installieren, Teilen-Ziel Android, Zurück-Taste, Wochenplan).
 5. Haiku-Test sobald Guthaben da ist; dann Secret im Repo setzen.
@@ -34,6 +34,10 @@ Kommunikation mit dem Nutzer auf Deutsch.
 - Sortierung: erst Anzahl fehlender Zutaten, dann Gesamtwert (Fokus + Angebotsquote). Gezeigt werden alle Komplett-Rezepte, bei < 12 Stufen mit 1, 2 … fehlenden; Rest über „weitere zeigen“.
 - Nicht als „fehlt“ zählen: Vorrat (Gewürze, Öl …), `GRUND` (Zwiebel, Knoblauch, Kräuter, Zitrone, Chili, Ingwer) und Kleinstmengen (EL/TL/Prise …) ab der 4. Zutat.
 - Design: frische Palette (Blattgrün/Limette/Tomate/Zitrone), Kontraste ≥ 4,5 gemessen; Kartenfarbe oben je Kategorie.
+
+## Angebote-Reiter
+- Umschalter „Für Rezepte“ (nur Angebote mit Zutat passend zur Ernährung) / „Alle Lebensmittel“; Markt-Auswahl, Sortierung (Warengruppe/Zutat/Markt/Preis/Rabatt), Warengruppen-Chips mit Anzahl, „Mit Rabatt“ (≥ 5 %), „Startet bald“. Filter in `mk.angebotFilter`.
+- `warengruppe(a)`: 1. Wörter Non-Food/Fertig/Süß, vegan, Fleisch im Namen → 2. Zutat (`Z[k].gruppe`, Abschnitte in zutaten.js) → 3. kaufDA-Kategorie → 4. übrige Wörter (`WG_WOERTER`). Non-Food („sonst“) nur, wenn der Chip gewählt ist. Prüfen: Skript gibt je Gruppe die Namen aus (node, lädt zutaten.js + Ausschnitt aus app.js).
 
 ## Wochenplan (Reiter „Woche“)
 - `planErstellen`: gierige Auswahl aus Haupt-Kategorien (5/7 Tage, optional 2 Frühstücke im Wechsel), Punkte = Gesamtwert − fehlende Zutaten + Zutaten-Wiederverwendung − gleiche Hauptzutat − >2 Suppen − >3 Fleischtage − 1 je zusätzlichem Markt (nur bei „Alle Märkte“). Gemessen: 2–3 Märkte, 7/7 komplett (veggie/fleisch).
